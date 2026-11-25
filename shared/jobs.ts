@@ -1,0 +1,27 @@
+import type { Id } from './project'
+
+export type RenderMode = 'combined' | 'individual'
+export type RenderStatus = 'queued' | 'bundling' | 'rendering' | 'completed' | 'failed'
+
+export interface RenderOutput {
+  label: string
+  fileName: string
+  url: string
+  sponsorId?: Id
+}
+
+export interface RenderJob {
+  id: Id
+  projectId: Id
+  mode: RenderMode
+  status: RenderStatus
+  progress: number
+  outputs: RenderOutput[]
+  error?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RenderRequest {
+  mode: RenderMode
+}
