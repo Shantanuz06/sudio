@@ -1,22 +1,27 @@
 # Sudio
 
-Internal mass video production tool. Build one event video from a common opening, a set of
-sponsor segments and a common closing, then export either a single combined MP4 or one MP4
-per sponsor.
+Internal mass video production tool with two workflows:
+
+- **Event videos**: build one video from a common opening, sponsor segments and a common
+  closing, then export a combined MP4 or one MP4 per sponsor.
+- **Deepdaan**: cut every sponsor video from one base video with a shared head and tail,
+  timed photo cards, shared logo/music and per-sponsor voice. Deepdaan exports one MP4 per
+  active sponsor, named after the sponsor.
 
 Videos are composed with [Remotion](https://www.remotion.dev/) and rendered on the server.
 The editor previews the exact same composition in the browser through `@remotion/player`.
 
 ## Features
 
-- Event formats: Birthday, Anniversary, Janmashtami and Custom Event, each with its own
-  themed opening, sponsor and closing scenes.
+- Event formats: Custom Event, each with its own themed opening, sponsor and closing scenes.
+- Deepdaan format: one base video, shared head/tail, sponsor footage ranges, photo cards,
+  name-only cards, draft/plain/mute flags, shared and per-sponsor audio.
 - Per-segment media and timing: video or image background, trim range, fit mode, volume,
   fades and overlays.
 - Media library with automatic video, audio and image metadata detection.
 - Overlay editor for text, images and sponsor logos.
 - Live preview of the combined video or a single sponsor video.
-- Combined render and individual per-sponsor render, with progress and download links.
+- Combined and individual renders for event videos; individual-only renders for Deepdaan.
 - Project persistence in a local JSON store.
 
 ## Requirements
@@ -51,6 +56,8 @@ uploaded media and rendered output without extra configuration.
 
 ## Workflow
 
+### Event videos
+
 1. Create a project on the dashboard and pick an event format.
 2. Upload opening, closing, sponsor and audio media in the editor's media library.
 3. Edit the common opening, the sponsor template and the common closing. Sponsor segments
@@ -58,6 +65,21 @@ uploaded media and rendered output without extra configuration.
 4. Preview the combined video or switch the preview to an individual sponsor.
 5. Save the project, then render the combined video or all individual sponsor videos.
 6. Download the MP4 files from the render panel when the job completes.
+
+### Deepdaan
+
+1. Create a **Deepdaan** project and upload the base video, logo, card background, music,
+   photos and optional voice.
+2. Choose the base video and set the shared head and tail using seconds or `m:ss`.
+3. Add sponsors. Each active sponsor gets a base-video range and can add photo cards.
+4. Photo cards can use a photo plus a name, or a name-only card. Set card ranges inside the
+   sponsor's video range.
+5. Use **Draft** to skip a sponsor, **Plain footage** to ignore its cards, and **Mute base
+   video audio** to keep only music and voice.
+6. Preview one active sponsor, then render. Deepdaan always renders individual sponsor
+   videos; there is no combined output.
+7. Download the MP4s. Output names come from sponsor names, for example
+   `asha-sharma.mp4`; duplicate names get `-2`, `-3`, and so on.
 
 ## Rendering
 
@@ -70,10 +92,14 @@ Generated files are placed under:
 ```
 renders/<projectId>/<jobId>/combined.mp4
 renders/<projectId>/<jobId>/sponsor-1-<sponsor-name>.mp4
+renders/<projectId>/<jobId>/<sponsor-name>.mp4
 ```
 
-Default output is H.264 MP4 with AAC audio at 1920x1080, 30 fps. Each individual video is
-common opening + that sponsor segment + common closing.
+Default output is H.264 MP4 with AAC audio at 1920x1080, 30 fps.
+
+- Event individual videos: common opening + that sponsor segment + common closing.
+- Deepdaan videos: shared head + that sponsor's footage/cards + shared tail. Draft
+  sponsors are skipped, and combined mode is rejected.
 
 ## Storage
 
@@ -84,6 +110,11 @@ common opening + that sponsor segment + common closing.
 | `renders/<projectId>/<jobId>/` | Rendered MP4 files |
 
 `data/`, `uploads/` and `renders/` are ignored by git and created on first server start.
+
+Projects use schema version 2. Older version-1 projects are migrated on read as `kind:
+"segments"`. Deepdaan projects use `kind: "deepdaan"` and store an embedded `deepdaan`
+config with the base video, shared ranges, shared assets and sponsors. Times are stored in
+frames; the editor accepts seconds or `m:ss`.
 
 ## Configuration
 
@@ -104,24 +135,26 @@ common opening + that sponsor segment + common closing.
 | `PUT` | `/api/projects/:id` | Save a project (`{ project }` or the project itself) |
 | `DELETE` | `/api/projects/:id` | Delete a project and its files |
 | `POST` | `/api/projects/:id/media` | Upload media as multipart field `file` |
-| `POST` | `/api/projects/:id/render` | Start a render (`{ mode: "combined" \| "individual" }`) |
+| `POST` | `/api/projects/:id/render` | Start a render (`{ mode: "combined" \| "individual" }`); Deepdaan accepts `individual` only |
 | `GET` | `/api/projects/:id/renders` | List render jobs for a project |
 | `GET` | `/api/renders/:jobId` | Get render job status and outputs |
 
 Render job statuses: `queued`, `bundling`, `rendering`, `completed`, `failed`.
 
 Uploads accept MP4, MOV, WebM, MP3, WAV, M4A, PNG, JPEG, WebP and GIF files. Media
-metadata (duration, dimensions) is read on the server with `mediabunny`.
+metadata (duration, dimensions and audio-track presence) is read on the server with
+`mediabunny`.
 
 ## Project structure
 
 ```
-shared/         Domain types, validation, timeline and format helpers
+shared/         Domain types, validation, timelines, formats and Deepdaan helpers
 server/         Express API, JSON store, uploads, metadata and Remotion rendering
-src/engine/     Remotion composition and renderers used by preview and export
+src/engine/     Remotion composition, segment renderers and Deepdaan video/card scenes
 src/events/     Event format scenes and registry
 src/remotion/   Remotion entry point and root composition
 src/pages/      Dashboard and editor pages
 src/components/ Editor UI (media, segments, overlays, timeline, render panel)
+src/components/deepdaan/ Deepdaan setup, sponsor, card and media-picker controls
 src/app/        API client and hash routing
 ```

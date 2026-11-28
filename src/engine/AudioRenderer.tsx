@@ -1,8 +1,8 @@
 import type React from 'react'
 import { Audio, Loop } from 'remotion'
-import { getMediaById, type Project, type Segment } from '../../shared/project'
+import { getMediaById, type SegmentProject, type Segment } from '../../shared/project'
 
-export const AudioRenderer: React.FC<{ project: Project; segment: Segment }> = ({
+export const AudioRenderer: React.FC<{ project: SegmentProject; segment: Segment }> = ({
   project,
   segment,
 }) => {

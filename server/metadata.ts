@@ -5,6 +5,7 @@ export interface ProbedMedia {
   width?: number
   height?: number
   fps?: number
+  hasAudio?: boolean
 }
 
 export async function probeMedia(filePath: string): Promise<ProbedMedia> {
@@ -15,10 +16,15 @@ export async function probeMedia(filePath: string): Promise<ProbedMedia> {
 
   try {
     const durationInSeconds = await input.computeDuration()
-    const videoTrack = await input.getPrimaryVideoTrack()
+    const [videoTrack, audioTrack] = await Promise.all([
+      input.getPrimaryVideoTrack(),
+      input.getPrimaryAudioTrack(),
+    ])
+    const hasAudio = Boolean(audioTrack)
     if (!videoTrack) {
       return {
         durationInSeconds: Number.isFinite(durationInSeconds) ? durationInSeconds : undefined,
+        hasAudio,
       }
     }
 
@@ -36,6 +42,7 @@ export async function probeMedia(filePath: string): Promise<ProbedMedia> {
       width,
       height,
       fps,
+      hasAudio,
     }
   } finally {
     input.dispose()

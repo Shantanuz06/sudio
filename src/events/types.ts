@@ -1,8 +1,8 @@
 import type { ComponentType } from 'react'
-import type { Project, Segment, Theme } from '../../shared/project'
+import type { Segment, SegmentProject, Theme } from '../../shared/project'
 
 export interface SceneProps {
-  project: Project
+  project: SegmentProject
   segment: Segment
   durationInFrames: number
   theme: Theme
@@ -18,4 +18,4 @@ export interface EventFormat {
   ClosingScene: SceneComponent
 }
 
-export type SceneVariant = 'balloons' | 'rings' | 'diya' | 'minimal'
+export type SceneVariant = 'minimal'

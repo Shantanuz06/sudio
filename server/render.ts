@@ -3,6 +3,11 @@ import path from 'node:path'
 import { bundle } from '@remotion/bundler'
 import { ensureBrowser, renderMedia, selectComposition } from '@remotion/renderer'
 import { buildIndividualProject } from '../shared/derive-project'
+import {
+  getDeepdaanSponsors,
+  sanitizeFileName,
+  validateDeepdaanProject,
+} from '../shared/deepdaan'
 import { hydrateProjectForRender } from '../shared/media'
 import type { RenderJob, RenderMode, RenderOutput } from '../shared/jobs'
 import { createId, nowIso, validateProject, type Project } from '../shared/project'
@@ -21,15 +26,6 @@ let serveUrlPromise: Promise<string> | null = null
 let browserPromise: Promise<unknown> | null = null
 
 export const getActiveJobId = (): string | null => activeJobId
-
-function sanitizeName(value: string): string {
-  const sanitized = value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-  return sanitized || 'sponsor'
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -60,8 +56,9 @@ async function renderProjectToFile(
   project: Project,
   outputLocation: string,
   onProgress: (progress: number) => void,
+  sponsorId?: string,
 ): Promise<void> {
-  const inputProps = { project }
+  const inputProps = sponsorId ? { project, sponsorId } : { project }
   const composition = await selectComposition({
     serveUrl,
     id: 'ProjectVideo',
@@ -80,14 +77,25 @@ async function renderProjectToFile(
 
 export function startRenderJob(project: Project, mode: RenderMode): RenderJob {
   const validation = validateProject(project)
+  if (project.kind === 'deepdaan') {
+    if (mode === 'combined') {
+      throw new Error('Deepdaan projects render individual sponsor videos only.')
+    }
+    const deepdaanValidation = validateDeepdaanProject(project, true)
+    if (!deepdaanValidation.valid) {
+      throw new Error(`Project is not valid: ${deepdaanValidation.errors.join('; ')}`)
+    }
+    if (getDeepdaanSponsors(project).length === 0) {
+      throw new Error('Add at least one sponsor before rendering videos.')
+    }
+  } else if (mode === 'individual' && project.sponsors.length === 0) {
+    throw new Error('Add at least one sponsor before rendering individual videos.')
+  }
   if (!validation.valid) {
     throw new Error(`Project is not valid: ${validation.errors.join('; ')}`)
   }
   if (activeJobId) {
     throw new RenderBusyError()
-  }
-  if (mode === 'individual' && project.sponsors.length === 0) {
-    throw new Error('Add at least one sponsor before rendering individual videos.')
   }
 
   const now = nowIso()
@@ -142,19 +150,55 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
 
     const outputs: RenderOutput[] = []
 
-    if (job.mode === 'combined') {
+    if (project.kind === 'deepdaan') {
+      const sponsors = getDeepdaanSponsors(project)
+      const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
+      const usedNames = new Map<string, number>()
+      for (let index = 0; index < sponsors.length; index += 1) {
+        const sponsor = sponsors[index]
+        const baseName = sanitizeFileName(sponsor.name) || `sponsor-${index + 1}`
+        const count = (usedNames.get(baseName) ?? 0) + 1
+        usedNames.set(baseName, count)
+        const fileName = `${baseName}${count > 1 ? `-${count}` : ''}.mp4`
+        const startedAt = nowIso()
+        await renderProjectToFile(
+          serveUrl,
+          hydrated,
+          path.join(outputDir, fileName),
+          (progress) => reportProgress((index + progress) / sponsors.length),
+          sponsor.id,
+        )
+        const finishedAt = nowIso()
+        outputs.push({
+          label: sponsor.name || `Sponsor ${index + 1}`,
+          fileName,
+          url: `/renders/${project.id}/${job.id}/${fileName}`,
+          sponsorId: sponsor.id,
+          startedAt,
+          finishedAt,
+        })
+        job.outputs = [...outputs]
+        reportProgress((index + 1) / sponsors.length)
+        writeProgress(true)
+      }
+      job.progress = 1
+    } else if (job.mode === 'combined') {
       const fileName = 'combined.mp4'
       const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
+      const startedAt = nowIso()
       await renderProjectToFile(
         serveUrl,
         hydrated,
         path.join(outputDir, fileName),
         reportProgress,
       )
+      const finishedAt = nowIso()
       outputs.push({
         label: 'Combined video',
         fileName,
         url: `/renders/${project.id}/${job.id}/${fileName}`,
+        startedAt,
+        finishedAt,
       })
       job.outputs = outputs
       job.progress = 1
@@ -165,18 +209,22 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
         const sponsor = project.sponsors[index]
         const derived = buildIndividualProject(project, sponsor.id)
         const hydrated = hydrateProjectForRender(derived, PUBLIC_BASE_URL)
-        const fileName = `sponsor-${index + 1}-${sanitizeName(sponsor.sponsorName)}.mp4`
+        const fileName = `sponsor-${index + 1}-${sanitizeFileName(sponsor.sponsorName) || 'sponsor'}.mp4`
+        const startedAt = nowIso()
         await renderProjectToFile(
           serveUrl,
           hydrated,
           path.join(outputDir, fileName),
           (progress) => reportProgress((index + progress) / sponsorCount),
         )
+        const finishedAt = nowIso()
         outputs.push({
           label: `Sponsor: ${sponsor.sponsorName}`,
           fileName,
           url: `/renders/${project.id}/${job.id}/${fileName}`,
           sponsorId: sponsor.id,
+          startedAt,
+          finishedAt,
         })
         job.outputs = [...outputs]
         reportProgress((index + 1) / sponsorCount)

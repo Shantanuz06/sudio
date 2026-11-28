@@ -15,7 +15,7 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [formatId, setFormatId] = useState('birthday')
+  const [formatId, setFormatId] = useState('')
   const [creating, setCreating] = useState(false)
 
   const loadProjects = async () => {
@@ -64,6 +64,10 @@ export const DashboardPage: React.FC = () => {
       setError('Enter a project name.')
       return
     }
+    if (!formatId) {
+      setError('Choose an event format.')
+      return
+    }
     setCreating(true)
     setError(null)
     try {
@@ -95,7 +99,7 @@ export const DashboardPage: React.FC = () => {
           <span className="brand-mark">S</span>
           <div>
             <strong>Sudio</strong>
-            <span>Mass video production</span>
+            <span>By shantanuz06 </span>
           </div>
         </div>
         <span className="badge">Internal</span>
@@ -106,7 +110,13 @@ export const DashboardPage: React.FC = () => {
           <div className="panel-heading">
             <div>
               <h1>Create a video project</h1>
-              <p>Choose an event format, then build the opening, sponsor segments and closing.</p>
+              <p>
+                {formatId === 'deepdaan'
+                  ? 'Cut one base video into a shared head, sponsor segments and a shared tail.'
+                  : formatId === ''
+                    ? 'Pick a format below, then name your project.'
+                    : 'Choose an event format, then build the opening, sponsor segments and closing.'}
+              </p>
             </div>
           </div>
 
@@ -116,12 +126,13 @@ export const DashboardPage: React.FC = () => {
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Birthday greetings 2026"
+                placeholder="Deepdaan sponsor greetings 2026"
               />
             </label>
             <label className="field">
               <span className="field-label">Event format</span>
               <select value={formatId} onChange={(event) => setFormatId(event.target.value)}>
+                <option value="">Select a format</option>
                 {FORMAT_META.map((format) => (
                   <option key={format.id} value={format.id}>
                     {format.name}
@@ -171,6 +182,10 @@ export const DashboardPage: React.FC = () => {
             <div className="project-grid">
               {projects.map((project) => {
                 const format = getFormatMeta(project.formatId)
+                const sponsorCount =
+                  project.kind === 'deepdaan'
+                    ? project.deepdaan.sponsors.filter((sponsor) => !sponsor.draft).length
+                    : project.sponsors.length
                 return (
                   <article key={project.id} className="project-card">
                     <div className="project-card-head">
@@ -182,7 +197,7 @@ export const DashboardPage: React.FC = () => {
                     </div>
                     <h3>{project.name}</h3>
                     <p className="project-meta">
-                      {project.sponsors.length} sponsor{project.sponsors.length === 1 ? '' : 's'} ·{' '}
+                      {sponsorCount} sponsor{sponsorCount === 1 ? '' : 's'} ·{' '}
                       {project.media.length} media
                     </p>
                     <p className="project-meta">Updated {formatDate(project.updatedAt)}</p>

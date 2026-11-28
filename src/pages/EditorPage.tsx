@@ -16,6 +16,7 @@ import type {
 import { getTotalDurationInFrames } from '../../shared/timeline'
 import { api } from '../app/api'
 import { goTo } from '../app/useHashRoute'
+import { DeepdaanEditor } from '../components/deepdaan/DeepdaanEditor'
 import { FormField } from '../components/editor/FormField'
 import { MediaLibrary } from '../components/editor/MediaLibrary'
 import { RenderPanel } from '../components/editor/RenderPanel'
@@ -173,45 +174,66 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
   }
 
   const updateOpening = (segment: OpeningSegment) => {
-    modify((current) => ({ ...current, opening: segment }))
+    modify((current) =>
+      current.kind === 'segments' ? { ...current, opening: segment } : current,
+    )
   }
 
   const updateClosing = (segment: ClosingSegment) => {
-    modify((current) => ({ ...current, closing: segment }))
+    modify((current) =>
+      current.kind === 'segments' ? { ...current, closing: segment } : current,
+    )
   }
 
   const updateSponsor = (index: number, segment: SponsorSegment) => {
-    modify((current) => ({
-      ...current,
-      sponsors: current.sponsors.map((sponsor, sponsorIndex) =>
-        sponsorIndex === index ? segment : sponsor,
-      ),
-    }))
+    modify((current) =>
+      current.kind === 'segments'
+        ? {
+            ...current,
+            sponsors: current.sponsors.map((sponsor, sponsorIndex) =>
+              sponsorIndex === index ? segment : sponsor,
+            ),
+          }
+        : current,
+    )
   }
 
   const addSponsor = () => {
-    modify((current) => ({
-      ...current,
-      sponsors: [
-        ...current.sponsors,
-        createSponsorSegment(current.formatId, current.sponsors.length),
-      ],
-    }))
+    modify((current) =>
+      current.kind === 'segments'
+        ? {
+            ...current,
+            sponsors: [
+              ...current.sponsors,
+              createSponsorSegment(current.formatId, current.sponsors.length),
+            ],
+          }
+        : current,
+    )
   }
 
   const removeSponsor = (index: number) => {
-    const sponsor = project?.sponsors[index]
+    const sponsor = project?.kind === 'segments' ? project.sponsors[index] : undefined
     if (!sponsor || !window.confirm(`Remove "${sponsor.sponsorName}"?`)) {
       return
     }
-    modify((current) => ({
-      ...current,
-      sponsors: current.sponsors.filter((_, sponsorIndex) => sponsorIndex !== index),
-    }))
+    modify((current) =>
+      current.kind === 'segments'
+        ? {
+            ...current,
+            sponsors: current.sponsors.filter(
+              (_, sponsorIndex) => sponsorIndex !== index,
+            ),
+          }
+        : current,
+    )
   }
 
   const moveSponsor = (index: number, direction: -1 | 1) => {
     modify((current) => {
+      if (current.kind !== 'segments') {
+        return current
+      }
       const target = index + direction
       if (target < 0 || target >= current.sponsors.length) {
         return current
@@ -224,10 +246,14 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
   }
 
   const updateFormatProp = (key: string, value: string) => {
-    modify((current) => ({
-      ...current,
-      formatProps: { ...current.formatProps, [key]: value },
-    }))
+    modify((current) =>
+      current.kind === 'segments'
+        ? {
+            ...current,
+            formatProps: { ...current.formatProps, [key]: value },
+          }
+        : current,
+    )
   }
 
   const updateTheme = (key: keyof Theme, value: string) => {
@@ -283,12 +309,18 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
   }
 
   const meta = getFormatMeta(project.formatId)
-  const sponsorPreview = project.sponsors.find((sponsor) => sponsor.id === previewMode)
-  const previewProject = sponsorPreview
-    ? buildIndividualProject(project, sponsorPreview.id)
-    : project
-  const previewDuration = Math.max(1, getTotalDurationInFrames(previewProject))
-  const combinedDuration = getTotalDurationInFrames(project)
+  const segmentProject = project.kind === 'segments' ? project : null
+  const sponsorPreview = segmentProject?.sponsors.find(
+    (sponsor) => sponsor.id === previewMode,
+  )
+  const previewProject =
+    segmentProject && sponsorPreview
+      ? buildIndividualProject(segmentProject, sponsorPreview.id)
+      : segmentProject
+  const previewDuration = previewProject
+    ? Math.max(1, getTotalDurationInFrames(previewProject))
+    : 0
+  const combinedDuration = segmentProject ? getTotalDurationInFrames(segmentProject) : 0
   const saveLabel = SAVE_LABEL[saveState]
   const previewLabel = sponsorPreview
     ? `Opening + ${sponsorPreview.sponsorName} + Closing`
@@ -325,6 +357,26 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
 
       {notice ? <div className="editor-alert">{notice}</div> : null}
 
+      {project.kind === 'deepdaan' ? (
+        <DeepdaanEditor
+          project={project}
+          onChangeConfig={(config) =>
+            modify((current) =>
+              current.kind === 'deepdaan'
+                ? { ...current, deepdaan: config }
+                : current,
+            )
+          }
+          onUploadFile={uploadFile}
+          uploading={uploading}
+          onUploadFiles={uploadFiles}
+          mediaError={mediaError}
+          jobs={jobs}
+          starting={starting}
+          renderError={renderError}
+          onRender={handleRender}
+        />
+      ) : (
       <div className="editor-body">
         <div className="editor-left">
           <section className="card">
@@ -508,7 +560,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
               <div className="player-wrap">
                 <Player
                   component={VideoComposition}
-                  inputProps={{ project: previewProject }}
+                  inputProps={{ project: previewProject ?? project }}
                   durationInFrames={previewDuration}
                   compositionWidth={project.width}
                   compositionHeight={project.height}
@@ -552,6 +604,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
           />
         </aside>
       </div>
+      )}
     </div>
   )
 }

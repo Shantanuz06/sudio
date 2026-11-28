@@ -8,6 +8,8 @@ export interface RenderOutput {
   fileName: string
   url: string
   sponsorId?: Id
+  startedAt?: string
+  finishedAt?: string
 }
 
 export interface RenderJob {

@@ -6,13 +6,13 @@ import {
   interpolate,
   useCurrentFrame,
 } from 'remotion'
-import { getMediaById, type Project, type Segment } from '../../shared/project'
+import { getMediaById, type SegmentProject, type Segment } from '../../shared/project'
 import { getEventFormat } from '../events/registry'
 import { AudioRenderer } from './AudioRenderer'
 import { OverlayRenderer } from './OverlayRenderer'
 
 export const SegmentRenderer: React.FC<{
-  project: Project
+  project: SegmentProject
   segment: Segment
   durationInFrames: number
 }> = ({ project, segment, durationInFrames }) => {

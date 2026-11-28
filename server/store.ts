@@ -1,7 +1,8 @@
 import fs from 'node:fs'
-import { nowIso, type Project } from '../shared/project'
+import path from 'node:path'
+import { PROJECT_SCHEMA_VERSION, nowIso, type Project } from '../shared/project'
 import type { RenderJob } from '../shared/jobs'
-import { DB_FILE, DATA_DIR } from './paths'
+import { DB_FILE, DATA_DIR, RENDER_DIR } from './paths'
 
 interface Database {
   projects: Record<string, Project>
@@ -11,6 +12,41 @@ interface Database {
 let cache: Database | null = null
 
 const emptyDatabase = (): Database => ({ projects: {}, jobs: {} })
+
+const statFinishedAt = (filePath: string): string | null => {
+  try {
+    return fs.statSync(filePath).mtime.toISOString()
+  } catch {
+    return null
+  }
+}
+
+const withOutputTimings = (job: RenderJob): RenderJob => {
+  if (job.outputs.length === 0) {
+    return job
+  }
+  let previousFinishedAt = job.createdAt
+  const outputs = job.outputs.map((output) => {
+    const finishedAt = output.finishedAt ?? statFinishedAt(path.join(RENDER_DIR, job.projectId, job.id, output.fileName))
+    const startedAt = output.startedAt ?? previousFinishedAt
+    if (!finishedAt) {
+      return output
+    }
+    previousFinishedAt = finishedAt
+    return { ...output, startedAt, finishedAt }
+  })
+  return { ...job, outputs }
+}
+
+function migrateProject(raw: unknown): Project {
+  const value = raw as Record<string, unknown>
+  const kind = value.kind === 'deepdaan' ? 'deepdaan' : 'segments'
+  return {
+    ...value,
+    kind,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+  } as unknown as Project
+}
 
 function readDatabase(): Database {
   if (cache) {
@@ -22,9 +58,16 @@ function readDatabase(): Database {
     return cache
   }
   const raw = fs.readFileSync(DB_FILE, 'utf8')
-  const parsed = JSON.parse(raw) as Partial<Database>
+  const parsed = JSON.parse(raw) as {
+    projects?: Record<string, unknown>
+    jobs?: Record<string, RenderJob>
+  }
+  const projects: Record<string, Project> = {}
+  for (const [id, project] of Object.entries(parsed.projects ?? {})) {
+    projects[id] = migrateProject(project)
+  }
   cache = {
-    projects: parsed.projects ?? {},
+    projects,
     jobs: parsed.jobs ?? {},
   }
   return cache
@@ -80,11 +123,17 @@ export function saveJob(job: RenderJob): RenderJob {
 }
 
 export function getJob(id: string): RenderJob | undefined {
-  return readDatabase().jobs[id]
+  const job = readDatabase().jobs[id]
+  return job ? withOutputTimings(job) : undefined
 }
 
 export function listJobsByProject(projectId: string): RenderJob[] {
   return Object.values(readDatabase().jobs)
     .filter((job) => job.projectId === projectId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(withOutputTimings)
+}
+
+export function listAllJobs(): RenderJob[] {
+  return Object.values(readDatabase().jobs)
 }

@@ -386,6 +386,13 @@ p {
   cursor: pointer;
 }
 
+.asset-aspect {
+  float: right;
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-style: normal;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -649,6 +656,73 @@ p {
   cursor: pointer;
 }
 
+.checkbox-row {
+  align-items: flex-start;
+  padding-top: 2px;
+}
+
+.asset-picker {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+
+.asset-upload {
+  justify-self: start;
+}
+
+.asset-error {
+  margin: 0;
+}
+
+.photo-hold-list {
+  display: grid;
+  gap: 10px;
+}
+
+.photo-hold {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.photo-hold .field-grid {
+  width: 100%;
+}
+
+.issue-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.issue.fatal {
+  border-color: rgba(255, 207, 112, 0.25);
+}
+
+.issue.warning {
+  color: var(--muted);
+}
+
 .empty {
   color: var(--muted);
   font-size: 0.86rem;
@@ -763,6 +837,49 @@ p {
   font-size: 0.74rem;
 }
 
+.playhead-toggle {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 0;
+}
+
+.playhead-toggle .btn {
+  font-size: 0.72rem;
+  padding: 6px 10px;
+}
+
+.time-display {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 12px;
+}
+
+.time-display .time-text {
+  color: var(--accent);
+  font-family: "SF Mono", "Monaco", "Inconsolata", "Fira Mono", "Droid Sans Mono",
+    "Source Code Pro", monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.collapsible-field {
+  margin-bottom: 8px;
+}
+
+.collapsible-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.collapsible-toggle {
+  flex-shrink: 0;
+}
+
+.collapsible-content {
+  padding-top: 8px;
+}
+
 .timeline-wrap {
   display: grid;
   gap: 8px;
@@ -815,6 +932,22 @@ p {
 .timeline-item.closing {
   background: rgba(255, 186, 120, 0.18);
   border-color: rgba(255, 186, 120, 0.3);
+}
+
+.timeline-item.head,
+.timeline-item.tail {
+  background: rgba(124, 156, 255, 0.22);
+  border-color: rgba(124, 156, 255, 0.32);
+}
+
+.timeline-item.footage {
+  background: rgba(94, 234, 212, 0.16);
+  border-color: rgba(94, 234, 212, 0.26);
+}
+
+.timeline-item.card {
+  background: rgba(255, 186, 120, 0.2);
+  border-color: rgba(255, 186, 120, 0.32);
 }
 
 .timeline-meta {
@@ -976,4 +1109,143 @@ p {
   .timeline {
     height: 48px;
   }
+}
+.preview-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 0 10px;
+}
+
+.preview-tab {
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  padding: 5px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.preview-tab.active {
+  background: rgba(124, 156, 255, 0.18);
+  border-color: rgba(124, 156, 255, 0.4);
+  color: var(--text);
+}
+
+.base-timeline {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 12px;
+}
+
+.base-timeline-track {
+  position: relative;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.base-track-background {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 12.5%,
+    rgba(0, 0, 0, 0.28) 12.5% 25%
+  );
+}
+
+.base-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.base-band-head {
+  background: rgba(124, 156, 255, 0.4);
+  border-right: 1px solid rgba(124, 156, 255, 0.65);
+}
+
+.base-band-sponsor {
+  background: rgba(94, 234, 212, 0.34);
+  border-right: 1px solid rgba(94, 234, 212, 0.55);
+}
+
+.base-band-tail {
+  background: rgba(255, 186, 120, 0.34);
+  border-right: 1px solid rgba(255, 186, 120, 0.55);
+}
+
+.base-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+.base-timeline-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.time-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-input-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.time-btn {
+  padding: 2px 6px;
+  font-size: 0.7rem;
+  line-height: 1;
+}.job-duration {
+  color: var(--muted);
+  font-size: 0.72rem;
+}.output-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.output-duration {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-job-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.output-sub-list {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+}
+
+.output-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.74rem;
+  border-top: 0;
 }

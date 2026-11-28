@@ -1,10 +1,11 @@
 import type React from 'react'
 import { AbsoluteFill, Series } from 'remotion'
-import type { Project } from '../../shared/project'
+import type { Id, Project, SegmentProject } from '../../shared/project'
 import { buildTimeline } from '../../shared/timeline'
+import { DeepdaanVideo } from './deepdaan/DeepdaanVideo'
 import { SegmentRenderer } from './SegmentRenderer'
 
-export const VideoComposition: React.FC<{ project: Project }> = ({ project }) => {
+const SegmentVideo: React.FC<{ project: SegmentProject }> = ({ project }) => {
   const timeline = buildTimeline(project)
 
   return (
@@ -25,4 +26,14 @@ export const VideoComposition: React.FC<{ project: Project }> = ({ project }) =>
       </Series>
     </AbsoluteFill>
   )
+}
+
+export const VideoComposition: React.FC<{
+  project: Project
+  sponsorId?: Id
+}> = ({ project, sponsorId }) => {
+  if (project.kind === 'deepdaan') {
+    return <DeepdaanVideo project={project} sponsorId={sponsorId} />
+  }
+  return <SegmentVideo project={project} />
 }

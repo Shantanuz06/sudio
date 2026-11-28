@@ -3,6 +3,7 @@ import path from 'node:path'
 import { Router } from 'express'
 import type { Project } from '../../shared/project'
 import { validateProject } from '../../shared/project'
+import { getDeepdaanIssues } from '../../shared/deepdaan'
 import { FORMAT_META, createProjectFromFormat } from '../../shared/formats'
 import { param } from '../http'
 import { RENDER_DIR, UPLOAD_DIR } from '../paths'
@@ -125,8 +126,17 @@ router.put('/:id', (req, res) => {
   }
 
   const validation = validateProject(project)
-  if (!validation.valid) {
-    res.status(400).json({ error: 'Project is not valid.', details: validation.errors })
+  const deepdaanErrors =
+    project.kind === 'deepdaan'
+      ? getDeepdaanIssues(project)
+          .filter((issue) => issue.severity === 'fatal')
+          .map((issue) => issue.message)
+      : []
+  if (!validation.valid || deepdaanErrors.length > 0) {
+    res.status(400).json({
+      error: 'Project is not valid.',
+      details: [...validation.errors, ...deepdaanErrors],
+    })
     return
   }
 

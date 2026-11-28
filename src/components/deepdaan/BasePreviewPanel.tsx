@@ -1,0 +1,89 @@
+﻿import { useEffect, useRef } from 'react'
+import type React from 'react'
+import { Player } from '@remotion/player'
+import type { PlayerRef } from '@remotion/player'
+import { DeepdaanBasePreview } from '../../engine/deepdaan/DeepdaanBasePreview'
+import { TimeDisplay } from '../editor/TimeDisplay'
+import { BaseTimeline } from './BaseTimeline'
+import { getMediaMaxFrames, getMediaById, type DeepdaanProject } from '../../../shared/project'
+
+export const BasePreviewPanel: React.FC<{
+  project: DeepdaanProject
+  playheadFrame: number
+  onFrameUpdate: (frame: number) => void
+  playerRef: React.RefObject<PlayerRef | null>
+  onSeek: (frame: number) => void
+  format: 'hh-mm-ss' | 'mm-ss'
+  onFormatChange: (format: 'hh-mm-ss' | 'mm-ss') => void
+}> = ({
+  project,
+  playheadFrame,
+  onFrameUpdate,
+  playerRef,
+  onSeek,
+  format,
+  onFormatChange,
+}) => {
+  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const baseMax = getMediaMaxFrames(base, project.fps)
+  const fallbackFrames = Math.round((base?.durationInSeconds ?? 30) * project.fps)
+  const durationInFrames = Math.max(1, baseMax ?? fallbackFrames)
+
+  const latestFrameRef = useRef(playheadFrame)
+
+  useEffect(() => {
+    latestFrameRef.current = playheadFrame
+  }, [playheadFrame])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (!player) {
+      return
+    }
+    player.seekTo(latestFrameRef.current)
+    const handler = (event: { detail: { frame: number } }) => {
+      onFrameUpdate(event.detail.frame)
+    }
+    player.addEventListener('frameupdate', handler)
+    return () => {
+      player.removeEventListener('frameupdate', handler)
+    }
+  }, [playerRef, onFrameUpdate])
+
+  return (
+    <div>
+      <div className="player-wrap">
+        <Player
+          ref={playerRef}
+          component={DeepdaanBasePreview}
+          inputProps={{ project }}
+          durationInFrames={durationInFrames}
+          compositionWidth={project.width}
+          compositionHeight={project.height}
+          fps={project.fps}
+          controls
+          loop
+          acknowledgeRemotionLicense
+          style={{ width: '100%', height: '100%' }}
+        />
+      </div>
+      <TimeDisplay frame={playheadFrame} fps={project.fps} format={format} />
+      <div className="playhead-toggle">
+        <button
+          type="button"
+          className="btn small ghost"
+          onClick={() => onFormatChange(format === 'mm-ss' ? 'hh-mm-ss' : 'mm-ss')}
+          title={`Toggle format: ${format === 'mm-ss' ? 'hh:mm:ss' : 'mm:ss'}`}
+        >
+          {format === 'hh-mm-ss' ? 'hh:mm:ss' : 'mm:ss'}
+        </button>
+      </div>
+      <BaseTimeline
+        project={project}
+        frame={playheadFrame}
+        durationInFrames={durationInFrames}
+        onSeek={onSeek}
+      />
+    </div>
+  )
+}

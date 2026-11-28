@@ -1,7 +1,7 @@
 import {
   getSegmentSourceDurationInFrames,
-  type Project,
   type Segment,
+  type SegmentProject,
 } from './project'
 
 export interface TimelineItem {
@@ -18,7 +18,7 @@ export interface Timeline {
 export const getSegmentDurationInFrames = (segment: Segment): number =>
   getSegmentSourceDurationInFrames(segment, 1)
 
-export function buildTimeline(project: Project): Timeline {
+export function buildTimeline(project: SegmentProject): Timeline {
   const segments: Segment[] = [project.opening, ...project.sponsors, project.closing]
   const items: TimelineItem[] = []
   let cursor = 0
@@ -32,5 +32,5 @@ export function buildTimeline(project: Project): Timeline {
   return { items, totalDurationInFrames: cursor }
 }
 
-export const getTotalDurationInFrames = (project: Project): number =>
+export const getTotalDurationInFrames = (project: SegmentProject): number =>
   buildTimeline(project).totalDurationInFrames

@@ -1,3 +1,4 @@
+﻿import { createDeepdaanConfig } from './deepdaan'
 import {
   DEFAULT_FPS,
   DEFAULT_HEIGHT,
@@ -32,93 +33,23 @@ const commonMessage = 'Thank you for being part of our celebration.'
 
 export const FORMAT_META: FormatMeta[] = [
   {
-    id: 'birthday',
-    name: 'Birthday',
-    description: 'Balloons, confetti and bright accents for birthday greetings.',
-    fields: [
-      { key: 'celebrantName', label: 'Birthday person', type: 'text', placeholder: 'Name' },
-      { key: 'age', label: 'Age', type: 'text', placeholder: 'Turning age' },
-      { key: 'date', label: 'Date', type: 'date' },
-      { key: 'message', label: 'Birthday wish', type: 'textarea', placeholder: 'Write a short wish' },
-    ],
+    id: 'deepdaan',
+    name: 'Deepdaan',
+    description: 'Landscape sponsor videos cut from one base video with photo cards.',
+    fields: [],
     theme: {
-      background: '#1a0b2e',
+      background: '#1a0624',
       foreground: '#fff7fb',
-      accent: '#ff7ab6',
-      secondary: '#ffd166',
-      fontFamily: "'Trebuchet MS', 'Segoe UI', sans-serif",
-      headingFontFamily: "'Georgia', 'Times New Roman', serif",
-    },
-    defaultFormatProps: {
-      celebrantName: '',
-      age: '',
-      date: '',
-      message: '',
-    },
-    defaults: {
-      opening: { title: 'Happy Birthday', subtitle: 'A celebration of someone special' },
-      sponsor: { message: commonMessage },
-      closing: { title: 'Thank You', subtitle: 'With love and gratitude' },
-    },
-  },
-  {
-    id: 'anniversary',
-    name: 'Anniversary',
-    description: 'Warm gold tones and elegant typography for anniversaries.',
-    fields: [
-      { key: 'coupleNames', label: 'Names', type: 'text', placeholder: 'Names' },
-      { key: 'years', label: 'Years together', type: 'text', placeholder: 'Years' },
-      { key: 'date', label: 'Date', type: 'date' },
-      { key: 'message', label: 'Message', type: 'textarea', placeholder: 'Write a short message' },
-    ],
-    theme: {
-      background: '#2a0a12',
-      foreground: '#fff6e6',
-      accent: '#d4af37',
-      secondary: '#e8b4b8',
+      accent: '#ff4d8d',
+      secondary: '#ffd76a',
       fontFamily: "'Segoe UI', 'Trebuchet MS', sans-serif",
-      headingFontFamily: "'Georgia', 'Times New Roman', serif",
+      headingFontFamily: "'Segoe UI', 'Trebuchet MS', sans-serif",
     },
-    defaultFormatProps: {
-      coupleNames: '',
-      years: '',
-      date: '',
-      message: '',
-    },
+    defaultFormatProps: {},
     defaults: {
-      opening: { title: 'Happy Anniversary', subtitle: 'Celebrating a journey of love' },
-      sponsor: { message: commonMessage },
-      closing: { title: 'Thank You', subtitle: 'Here is to many more years together' },
-    },
-  },
-  {
-    id: 'janmashtami',
-    name: 'Janmashtami',
-    description: 'Deep blue, gold and peacock-inspired celebration styling.',
-    fields: [
-      { key: 'greeting', label: 'Greeting', type: 'text', placeholder: 'Greeting' },
-      { key: 'templeName', label: 'Temple or group', type: 'text', placeholder: 'Temple or group' },
-      { key: 'date', label: 'Date', type: 'date' },
-      { key: 'message', label: 'Message', type: 'textarea', placeholder: 'Write a short message' },
-    ],
-    theme: {
-      background: '#071a3a',
-      foreground: '#fef7e0',
-      accent: '#ffb703',
-      secondary: '#4cc9f0',
-      fontFamily: "'Segoe UI', 'Trebuchet MS', sans-serif",
-      headingFontFamily: "'Georgia', 'Times New Roman', serif",
-    },
-    defaultFormatProps: {
-      greeting: '',
-      templeName: '',
-      date: '',
-      message: '',
-    },
-    defaults: {
-      opening: { title: 'Happy Janmashtami', subtitle: 'Celebrating the birth of Lord Krishna' },
-      sponsor: { message: commonMessage },
-      closing: { title: 'Thank You', subtitle: 'Jai Shri Krishna' },
+      opening: { title: 'Deepdaan', subtitle: 'Hare Krishna' },
+      sponsor: { message: 'With gratitude' },
+      closing: { title: 'Dhanyavad', subtitle: 'Hare Krishna' },
     },
   },
   {
@@ -160,8 +91,26 @@ export function getFormatMeta(formatId: string): FormatMeta {
 export function createProjectFromFormat(name: string, formatId: string): Project {
   const meta = getFormatMeta(formatId)
   const now = nowIso()
+  if (meta.id === 'deepdaan') {
+    return {
+      schemaVersion: PROJECT_SCHEMA_VERSION,
+      kind: 'deepdaan',
+      id: createId(),
+      name: name.trim() || `Untitled ${meta.name}`,
+      formatId: meta.id,
+      fps: DEFAULT_FPS,
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+      theme: { ...meta.theme },
+      media: [],
+      deepdaan: createDeepdaanConfig(DEFAULT_FPS),
+      createdAt: now,
+      updatedAt: now,
+    }
+  }
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
+    kind: 'segments',
     id: createId(),
     name: name.trim() || `Untitled ${meta.name}`,
     formatId: meta.id,

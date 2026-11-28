@@ -87,6 +87,7 @@ export async function createMediaAsset(
     durationInSeconds: metadata.durationInSeconds,
     width: metadata.width,
     height: metadata.height,
+    hasAudio: metadata.hasAudio,
     createdAt: nowIso(),
   }
 }

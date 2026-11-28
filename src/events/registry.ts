@@ -1,13 +1,7 @@
-import { anniversaryFormat } from './anniversary'
-import { birthdayFormat } from './birthday'
 import { customFormat } from './custom'
-import { janmashtamiFormat } from './janmashtami'
 import type { EventFormat } from './types'
 
 const FORMATS: EventFormat[] = [
-  birthdayFormat,
-  anniversaryFormat,
-  janmashtamiFormat,
   customFormat,
 ]
 

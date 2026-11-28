@@ -1,7 +1,7 @@
 export type Id = string
 export type MediaKind = 'video' | 'image' | 'audio'
 
-export const PROJECT_SCHEMA_VERSION = 1
+export const PROJECT_SCHEMA_VERSION = 2
 export const DEFAULT_FPS = 30
 export const DEFAULT_WIDTH = 1920
 export const DEFAULT_HEIGHT = 1080
@@ -17,6 +17,7 @@ export interface MediaAsset {
   durationInSeconds?: number
   width?: number
   height?: number
+  hasAudio?: boolean
   createdAt: string
 }
 
@@ -126,8 +127,10 @@ export interface Theme {
   headingFontFamily: string
 }
 
-export interface Project {
-  schemaVersion: 1
+export type ProjectKind = 'segments' | 'deepdaan'
+
+export interface ProjectBase {
+  schemaVersion: 2
   id: Id
   name: string
   formatId: string
@@ -135,13 +138,83 @@ export interface Project {
   width: number
   height: number
   theme: Theme
+  media: MediaAsset[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SegmentProject extends ProjectBase {
+  kind: 'segments'
   formatProps: Record<string, string>
   opening: OpeningSegment
   sponsors: SponsorSegment[]
   closing: ClosingSegment
-  media: MediaAsset[]
-  createdAt: string
-  updatedAt: string
+}
+
+export interface DeepdaanRange {
+  startFrame: number
+  endFrame: number
+}
+
+export interface DeepdaanPhotoHold extends DeepdaanRange {
+  id: Id
+  mediaId?: Id
+  cardName: string
+}
+
+export interface DeepdaanAudioTrim {
+  startFrame: number
+  endFrame: number
+}
+
+export interface DeepdaanAudio {
+  mediaId?: Id
+  trim?: DeepdaanAudioTrim
+  volume: number
+}
+
+export interface DeepdaanBackgroundMusic {
+  mediaId?: Id
+  volume: number
+  loop: boolean
+}
+
+export interface DeepdaanSponsor {
+  id: Id
+  name: string
+  segment: DeepdaanRange
+  photoHolds: DeepdaanPhotoHold[]
+  plain?: boolean
+  draft?: boolean
+  muteBaseAudio?: boolean
+  audio?: DeepdaanAudio
+}
+
+export interface DeepdaanConfig {
+  baseVideoMediaId?: Id
+  head: DeepdaanRange
+  tail: DeepdaanRange
+  logoMediaId?: Id
+  cardBackgroundMediaId?: Id
+  cardLabel: string
+  backgroundMusic: DeepdaanBackgroundMusic
+  voice: { mediaId?: Id; volume: number }
+  sponsors: DeepdaanSponsor[]
+}
+
+export interface DeepdaanProject extends ProjectBase {
+  kind: 'deepdaan'
+  deepdaan: DeepdaanConfig
+}
+
+export type Project = SegmentProject | DeepdaanProject
+
+export function isDeepdaanProject(project: Project | null | undefined): project is DeepdaanProject {
+  return Boolean(project && project.kind === 'deepdaan')
+}
+
+export function isSegmentProject(project: Project | null | undefined): project is SegmentProject {
+  return Boolean(project && project.kind === 'segments')
 }
 
 export interface EventFieldMeta {
@@ -214,7 +287,7 @@ function validateTrim(
   }
 }
 
-function validateSegment(project: Project, segment: Segment, errors: string[]): void {
+function validateSegment(project: SegmentProject, segment: Segment, errors: string[]): void {
   const prefix = `${segment.type}${segment.type === 'sponsor' ? ` "${segment.sponsorName || segment.label}"` : ''}`
   if (!segment.id) {
     errors.push(`${prefix}: missing id`)
@@ -301,14 +374,16 @@ export function validateProject(project: Project | null | undefined): Validation
     }
   }
 
-  const segmentIds = new Set<string>()
-  const allSegments: Segment[] = [project.opening, ...project.sponsors, project.closing]
-  for (const segment of allSegments) {
-    if (segmentIds.has(segment.id)) {
-      errors.push(`Duplicate segment id: ${segment.id}`)
+  if (project.kind === 'segments') {
+    const segmentIds = new Set<string>()
+    const allSegments: Segment[] = [project.opening, ...project.sponsors, project.closing]
+    for (const segment of allSegments) {
+      if (segmentIds.has(segment.id)) {
+        errors.push(`Duplicate segment id: ${segment.id}`)
+      }
+      segmentIds.add(segment.id)
+      validateSegment(project, segment, errors)
     }
-    segmentIds.add(segment.id)
-    validateSegment(project, segment, errors)
   }
 
   return { valid: errors.length === 0, errors }

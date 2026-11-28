@@ -3,10 +3,20 @@ import express, { type ErrorRequestHandler } from 'express'
 import { PORT, RENDER_DIR, UPLOAD_DIR, ensureRuntimeDirs } from './paths'
 import projectsRouter from './routes/projects'
 import rendersRouter from './routes/renders'
+import { listAllJobs, saveJob } from './store'
 
 ensureRuntimeDirs()
 
 const app = express()
+
+for (const job of listAllJobs()) {
+  if (job.status === 'queued' || job.status === 'bundling' || job.status === 'rendering') {
+    job.status = 'failed'
+    job.error = 'Interrupted by server restart.'
+    job.progress = 0
+    saveJob(job)
+  }
+}
 
 app.use(cors())
 app.use(express.json({ limit: '25mb' }))

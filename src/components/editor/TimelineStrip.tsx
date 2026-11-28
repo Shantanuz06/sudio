@@ -1,6 +1,6 @@
 import type React from 'react'
 import { formatClock } from '../../../shared/media'
-import type { Project, Segment } from '../../../shared/project'
+import type { Segment, SegmentProject } from '../../../shared/project'
 import { buildTimeline } from '../../../shared/timeline'
 
 const segmentLabel = (segment: Segment): string => {
@@ -13,7 +13,7 @@ const segmentLabel = (segment: Segment): string => {
   return segment.sponsorName || 'Sponsor'
 }
 
-export const TimelineStrip: React.FC<{ project: Project }> = ({ project }) => {
+export const TimelineStrip: React.FC<{ project: SegmentProject }> = ({ project }) => {
   const timeline = buildTimeline(project)
 
   return (

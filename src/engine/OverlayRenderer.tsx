@@ -4,12 +4,12 @@ import {
   clamp,
   getMediaById,
   type Overlay,
-  type Project,
+  type SegmentProject,
 } from '../../shared/project'
 
 const OverlayView: React.FC<{
   overlay: Overlay
-  project: Project
+  project: SegmentProject
   durationInFrames: number
 }> = ({ overlay, project, durationInFrames }) => {
   const frame = useCurrentFrame()
@@ -102,7 +102,7 @@ const OverlayView: React.FC<{
 
 export const OverlayRenderer: React.FC<{
   overlays: Overlay[]
-  project: Project
+  project: SegmentProject
   segmentDurationInFrames: number
 }> = ({ overlays, project, segmentDurationInFrames }) => {
   return (
