@@ -1,5 +1,15 @@
 import type { MediaAsset, Project } from '../../shared/project'
 import type { RenderJob, RenderMode } from '../../shared/jobs'
+import type { PublishRecord, PublishRequest, PublishResponse } from '../../shared/publish'
+import type {
+  Contact,
+  ContactBulkResult,
+  ContactImportPreview,
+  ContactImportResult,
+  ContactInput,
+} from '../../shared/contacts'
+import type { PublishJob, PublishJobRequest } from '../../shared/publish-jobs'
+import type { PublishSettings, PublishSettingsInput } from '../../shared/publish-settings'
 
 interface ApiErrorBody {
   error?: string
@@ -17,6 +27,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
+
+const contactImportForm = (file: File): FormData => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return formData
+}
 
 export const api = {
   listProjects: (): Promise<Project[]> => request('/api/projects'),
@@ -62,4 +78,124 @@ export const api = {
 
   listJobs: (projectId: string): Promise<RenderJob[]> =>
     request(`/api/projects/${encodeURIComponent(projectId)}/renders`),
+
+  publish: (projectId: string, payload: PublishRequest): Promise<PublishResponse> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/publish`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(payload),
+    }),
+
+  listPublishes: (projectId: string): Promise<PublishRecord[]> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/publishes`),
+
+  listContacts: (projectId: string): Promise<Contact[]> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/contacts`),
+
+  previewContactImport: (
+    projectId: string,
+    file: File,
+    jobId?: string,
+  ): Promise<ContactImportPreview> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/contacts/import?preview=1${
+        jobId ? `&jobId=${encodeURIComponent(jobId)}` : ''
+      }`,
+      {
+        method: 'POST',
+        body: contactImportForm(file),
+      },
+    ),
+
+  importContacts: (
+    projectId: string,
+    file: File,
+    jobId?: string,
+  ): Promise<ContactImportResult> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/contacts/import${
+        jobId ? `?jobId=${encodeURIComponent(jobId)}` : ''
+      }`,
+      {
+        method: 'POST',
+        body: contactImportForm(file),
+      },
+    ),
+
+  addContact: (projectId: string, input: ContactInput): Promise<Contact> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/contacts`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(input),
+    }),
+
+  bulkUpsertContacts: (projectId: string, contacts: ContactInput[]): Promise<ContactBulkResult> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/contacts/bulk`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ contacts }),
+    }),
+
+  updateContact: (
+    projectId: string,
+    contactId: string,
+    input: Partial<ContactInput>,
+  ): Promise<Contact> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/contacts/${encodeURIComponent(contactId)}`,
+      {
+        method: 'PUT',
+        headers: jsonHeaders,
+        body: JSON.stringify(input),
+      },
+    ),
+
+  deleteContact: (projectId: string, contactId: string): Promise<{ ok: boolean }> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/contacts/${encodeURIComponent(contactId)}`,
+      { method: 'DELETE' },
+    ),
+
+  clearContacts: (projectId: string): Promise<{ ok: boolean; removed: number }> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/contacts`, { method: 'DELETE' }),
+
+  startPublishJob: (projectId: string, payload: PublishJobRequest): Promise<PublishJob> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/publish-jobs`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(payload),
+    }),
+
+  listPublishJobs: (projectId: string): Promise<PublishJob[]> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/publish-jobs`),
+
+  getPublishJob: (projectId: string, jobId: string): Promise<PublishJob> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/publish-jobs/${encodeURIComponent(jobId)}`,
+    ),
+
+  retryFailedPublish: (projectId: string, jobId: string): Promise<PublishJob> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/publish-jobs/${encodeURIComponent(jobId)}/retry-failed`,
+      { method: 'POST' },
+    ),
+
+  cancelPublishJob: (projectId: string, jobId: string): Promise<PublishJob> =>
+    request(
+      `/api/projects/${encodeURIComponent(projectId)}/publish-jobs/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST' },
+    ),
+
+  getPublishSettings: (projectId: string): Promise<PublishSettings> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/publish-settings`),
+
+  savePublishSettings: (
+    projectId: string,
+    input: PublishSettingsInput,
+  ): Promise<PublishSettings> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/publish-settings`, {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(input),
+    }),
 }

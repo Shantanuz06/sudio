@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Local environment (never commit secrets)
+.env
+!.env.example
+
 # Runtime data
 data
 uploads

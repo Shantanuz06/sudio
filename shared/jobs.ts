@@ -7,6 +7,7 @@ export interface RenderOutput {
   label: string
   fileName: string
   url: string
+  sizeBytes?: number
   sponsorId?: Id
   startedAt?: string
   finishedAt?: string

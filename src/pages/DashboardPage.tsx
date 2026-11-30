@@ -204,6 +204,13 @@ export const DashboardPage: React.FC = () => {
                     <div className="project-actions">
                       <button
                         type="button"
+                        className="btn small ghost"
+                        onClick={() => goTo(`/publish/${project.id}`)}
+                      >
+                        Publish
+                      </button>
+                      <button
+                        type="button"
                         className="btn small primary"
                         onClick={() => goTo(`/project/${project.id}`)}
                       >

@@ -14,6 +14,7 @@
     "studio": "remotion studio src/remotion/index.ts"
   },
   "dependencies": {
+    "@api/doubletick": "file:.api/apis/doubletick",
     "@remotion/bundler": "4.0.547",
     "@remotion/player": "4.0.547",
     "@remotion/renderer": "4.0.547",
@@ -23,7 +24,9 @@
     "multer": "^2.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remotion": "4.0.547"
+    "read-excel-file": "^9.3.20",
+    "remotion": "4.0.547",
+    "write-excel-file": "^4.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

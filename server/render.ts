@@ -13,6 +13,7 @@ import type { RenderJob, RenderMode, RenderOutput } from '../shared/jobs'
 import { createId, nowIso, validateProject, type Project } from '../shared/project'
 import { PUBLIC_BASE_URL, REMOTION_ENTRY, RENDER_DIR } from './paths'
 import { saveJob } from './store'
+import { tryEnsureThumbnail } from './thumbnails'
 
 export class RenderBusyError extends Error {
   constructor() {
@@ -234,6 +235,14 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
     }
 
     job.status = 'completed'
+    for (const output of job.outputs) {
+      try {
+        output.sizeBytes = fs.statSync(path.join(outputDir, output.fileName)).size
+      } catch {
+        // Size is best-effort metadata.
+      }
+      await tryEnsureThumbnail(project.id, job.id, output.fileName)
+    }
     writeProgress(true)
   } catch (error) {
     job.status = 'failed'

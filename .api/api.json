@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/api@8/schema.json",
+  "apis": [
+    {
+      "private": true,
+      "identifier": "doubletick",
+      "source": "@doubletick/v2.0#4k8dp6zmwvyn8cr",
+      "integrity": "sha512-I4XiFOecHNcJ1+QvJyhfGCCF7GdehmYibAahpQDOxoUfXBNmtY/rSlL7sZTbME2+YmoVpuCg9+WqZL++KS5T+A==",
+      "installerVersion": "8.0.1",
+      "language": "js",
+      "createdAt": "2026-11-28T07:22:48.304Z"
+    }
+  ]
+}

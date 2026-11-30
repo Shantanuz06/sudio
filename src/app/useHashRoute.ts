@@ -3,12 +3,17 @@ import { useEffect, useState } from 'react'
 export type Route =
   | { name: 'dashboard' }
   | { name: 'editor'; projectId: string }
+  | { name: 'publish'; projectId: string }
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
-  const match = path.match(/^project\/([^/]+)$/)
-  if (match) {
-    return { name: 'editor', projectId: decodeURIComponent(match[1]) }
+  const publishMatch = path.match(/^publish\/([^/]+)$/)
+  if (publishMatch) {
+    return { name: 'publish', projectId: decodeURIComponent(publishMatch[1]) }
+  }
+  const projectMatch = path.match(/^project\/([^/]+)$/)
+  if (projectMatch) {
+    return { name: 'editor', projectId: decodeURIComponent(projectMatch[1]) }
   }
   return { name: 'dashboard' }
 }

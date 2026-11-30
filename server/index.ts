@@ -1,13 +1,16 @@
+import './env'
 import cors from 'cors'
 import express, { type ErrorRequestHandler } from 'express'
 import { PORT, RENDER_DIR, UPLOAD_DIR, ensureRuntimeDirs } from './paths'
 import projectsRouter from './routes/projects'
 import rendersRouter from './routes/renders'
-import { listAllJobs, saveJob } from './store'
+import publishesRouter from './routes/publishes'
+import contactsRouter from './routes/contacts'
+import publishJobsRouter from './routes/publish-jobs'
+import publishSettingsRouter from './routes/publish-settings'
+import { listAllJobs, listAllPublishJobs, saveJob, savePublishJob } from './store'
 
 ensureRuntimeDirs()
-
-const app = express()
 
 for (const job of listAllJobs()) {
   if (job.status === 'queued' || job.status === 'bundling' || job.status === 'rendering') {
@@ -17,6 +20,16 @@ for (const job of listAllJobs()) {
     saveJob(job)
   }
 }
+
+for (const job of listAllPublishJobs()) {
+  if (job.status === 'queued' || job.status === 'running') {
+    job.status = 'failed'
+    job.error = 'Interrupted by server restart.'
+    savePublishJob(job)
+  }
+}
+
+const app = express()
 
 app.use(cors())
 app.use(express.json({ limit: '25mb' }))
@@ -32,6 +45,10 @@ app.get('/api/health', (_req, res) => {
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: 0 }))
 app.use('/renders', express.static(RENDER_DIR, { maxAge: 0 }))
 app.use('/api/projects', projectsRouter)
+app.use('/api/projects', publishesRouter)
+app.use('/api/projects', contactsRouter)
+app.use('/api/projects', publishJobsRouter)
+app.use('/api/projects', publishSettingsRouter)
 app.use('/api/renders', rendersRouter)
 
 app.use('/api', (_req, res) => {

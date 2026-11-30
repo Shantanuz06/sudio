@@ -23,6 +23,10 @@ The editor previews the exact same composition in the browser through `@remotion
 - Live preview of the combined video or a single sponsor video.
 - Combined and individual renders for event videos; individual-only renders for Deepdaan.
 - Project persistence in a local JSON store.
+- Publisher page with an Explorer-style **Content** list or **Grid** of rendered videos,
+  including thumbnails, duration, file size and send status.
+- Per-project contact list with manual entry and Excel/CSV import matched to sponsor/video
+  names, plus background publish jobs with live progress, retries and cancel.
 
 ## Requirements
 
@@ -81,6 +85,18 @@ uploaded media and rendered output without extra configuration.
 7. Download the MP4s. Output names come from sponsor names, for example
    `asha-sharma.mp4`; duplicate names get `-2`, `-3`, and so on.
 
+### Publishing
+
+1. Open **Publisher** from a project.
+2. Pick a completed render and switch between the **Content** list and **Grid** views.
+3. Enter a mobile number inline and use **Save & send all**, or download the Excel template
+   (video/sponsor names are pre-filled), fill in the phone numbers, and import it. The `name`
+   column is matched to the rendered video/sponsor name.
+4. Review the import preview, then start a background publish job. Progress is polled in the
+   page, and the job can be cancelled or its failed sends retried.
+5. The template name, language and default body are saved per project under **Publish settings**;
+   the sender number and API key come from `.env`.
+
 ## Rendering
 
 Rendering runs in the API process and is sequential: only one job can run at a time, and a
@@ -105,9 +121,9 @@ Default output is H.264 MP4 with AAC audio at 1920x1080, 30 fps.
 
 | Path | Contents |
 | --- | --- |
-| `data/db.json` | Projects and render job records |
+| `data/db.json` | Projects, render jobs, publish records, contacts, publish jobs and publish settings |
 | `uploads/<projectId>/` | Uploaded media files |
-| `renders/<projectId>/<jobId>/` | Rendered MP4 files |
+| `renders/<projectId>/<jobId>/` | Rendered MP4 files and generated thumbnails |
 
 `data/`, `uploads/` and `renders/` are ignored by git and created on first server start.
 
@@ -118,11 +134,21 @@ frames; the editor accepts seconds or `m:ss`.
 
 ## Configuration
 
+Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git; only
+`.env.example` is committed.
+
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `3001` | API server port |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:<PORT>` | Base URL used to resolve media while rendering |
 | `API_PROXY_TARGET` | `http://127.0.0.1:3001` | Vite dev proxy target for the API |
+| `DOUBLETICK_API_BASE_URL` | `https://public.doubletick.io` | DoubleTick public API base URL |
+| `DOUBLETICK_API_KEY` | *(empty)* | DoubleTick public API key used to send WhatsApp template messages |
+| `DOUBLETICK_FROM` | *(empty)* | WhatsApp sender number used for all template sends |
+| `DOUBLETICK_TEMPLATE_LANGUAGE` | `en` | Default template language (template name is chosen per send) |
+| `WHATSAPP_MAX_BYTES` | `16777216` | Maximum WhatsApp media size for template sends |
+| `FFMPEG_PATH` | *(auto)* | Path to the ffmpeg binary used for WhatsApp media compression |
+| `DEFAULT_COUNTRY_CODE` | `91` | Country code added to 10-digit phone numbers imported without `+` |
 
 ## API
 
@@ -137,9 +163,29 @@ frames; the editor accepts seconds or `m:ss`.
 | `POST` | `/api/projects/:id/media` | Upload media as multipart field `file` |
 | `POST` | `/api/projects/:id/render` | Start a render (`{ mode: "combined" \| "individual" }`); Deepdaan accepts `individual` only |
 | `GET` | `/api/projects/:id/renders` | List render jobs for a project |
+| `GET` | `/api/projects/:id/publishes` | List publish records for a project |
+| `POST` | `/api/projects/:id/publish` | Send videos through DoubleTick (`{ jobId, from, templateName, language, messages }`) |
+| `GET` | `/api/projects/:id/contacts` | List contacts |
+| `POST` | `/api/projects/:id/contacts` | Add a contact (`{ name, phone, body? }`) |
+| `POST` | `/api/projects/:id/contacts/bulk` | Upsert several contacts (`{ contacts: [{ name, phone, body? }] }`) |
+| `PUT` | `/api/projects/:id/contacts/:contactId` | Update a contact |
+| `DELETE` | `/api/projects/:id/contacts/:contactId` | Delete a contact |
+| `DELETE` | `/api/projects/:id/contacts` | Clear all contacts for a project |
+| `POST` | `/api/projects/:id/contacts/import` | Import `.xlsx`/`.csv` (multipart `file`); add `?preview=1` for a preview |
+| `GET` | `/api/projects/:id/contacts/template` | Download an `.xlsx` import template; add `?jobId=` to pre-fill video names |
+| `GET` | `/api/projects/:id/publish-settings` | Get saved publish settings (template, language, body) |
+| `PUT` | `/api/projects/:id/publish-settings` | Save publish settings (`{ templateName, language, body }`) |
+| `GET` | `/api/projects/:id/publish-jobs` | List publish jobs |
+| `POST` | `/api/projects/:id/publish-jobs` | Start a background publish job (`{ renderJobId, templateName?, language?, body?, contactIds? }`) |
+| `GET` | `/api/projects/:id/publish-jobs/:jobId` | Get publish job progress |
+| `POST` | `/api/projects/:id/publish-jobs/:jobId/retry-failed` | Retry failed items |
+| `POST` | `/api/projects/:id/publish-jobs/:jobId/cancel` | Cancel a running job |
 | `GET` | `/api/renders/:jobId` | Get render job status and outputs |
+| `GET` | `/api/renders/:jobId/thumb/:fileName` | JPEG thumbnail for a rendered video |
 
 Render job statuses: `queued`, `bundling`, `rendering`, `completed`, `failed`.
+Publish job statuses: `queued`, `running`, `completed`, `failed`, `cancelled`; items are
+`sent`, `failed` or `skipped`.
 
 Uploads accept MP4, MOV, WebM, MP3, WAV, M4A, PNG, JPEG, WebP and GIF files. Media
 metadata (duration, dimensions and audio-track presence) is read on the server with
@@ -153,7 +199,7 @@ server/         Express API, JSON store, uploads, metadata and Remotion renderin
 src/engine/     Remotion composition, segment renderers and Deepdaan video/card scenes
 src/events/     Event format scenes and registry
 src/remotion/   Remotion entry point and root composition
-src/pages/      Dashboard and editor pages
+src/pages/      Dashboard, editor and publisher pages
 src/components/ Editor UI (media, segments, overlays, timeline, render panel)
 src/components/deepdaan/ Deepdaan setup, sponsor, card and media-picker controls
 src/app/        API client and hash routing

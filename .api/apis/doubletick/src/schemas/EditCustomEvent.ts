@@ -1,0 +1,46 @@
+const EditCustomEvent = {
+  "response": {
+    "429": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "number",
+          "examples": [
+            429
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "examples": [
+            "RATE_LIMIT_EXCEEDED"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "examples": [
+            "Too many requests, please try again later."
+          ]
+        },
+        "extraData": {
+          "type": "object",
+          "properties": {
+            "retryAfter": {
+              "type": "number"
+            },
+            "limitType": {
+              "type": "string",
+              "examples": [
+                "custom-events-public"
+              ]
+            },
+            "resetAt": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "$schema": "http://json-schema.org/draft-04/schema#"
+    }
+  }
+} as const;
+export default EditCustomEvent
