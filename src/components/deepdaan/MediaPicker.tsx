@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type React from 'react'
 import type { MediaAsset, MediaKind, Project } from '../../../shared/project'
 import { FormField } from '../editor/FormField'
+import { MediaUrlImport } from '../editor/MediaUrlImport'
 
 const acceptFor = (kind: MediaKind): string => {
   if (kind === 'video') {
@@ -20,6 +21,7 @@ export const MediaPicker: React.FC<{
   value?: string
   onChange: (mediaId: string | undefined) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
+  onImportUrl?: (url: string) => Promise<MediaAsset>
   allowNone?: boolean
   noneLabel?: string
   hint?: string
@@ -31,6 +33,7 @@ export const MediaPicker: React.FC<{
   value,
   onChange,
   onUploadFile,
+  onImportUrl,
   allowNone = true,
   noneLabel = 'None',
   hint,
@@ -93,6 +96,21 @@ export const MediaPicker: React.FC<{
           }}
         />
       </label>
+      {kind === 'video' && onImportUrl ? (
+        <MediaUrlImport
+          compact
+          buttonLabel="Import video"
+          onImport={onImportUrl}
+          onImported={(asset) => {
+            if (asset.kind !== 'video') {
+              setError('Choose a video link.')
+              return
+            }
+            setError(null)
+            onChange(asset.id)
+          }}
+        />
+      ) : null}
       {error ? <p className="inline-error asset-error">{error}</p> : null}
     </div>
   )

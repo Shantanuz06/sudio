@@ -13,6 +13,7 @@ import type { RenderJob, RenderMode } from '../../../shared/jobs'
 import { formatClock } from '../../../shared/media'
 import {
   getMediaMaxFrames,
+  getProjectRenderDimensions,
   type DeepdaanConfig,
   type DeepdaanProject,
   type DeepdaanSponsor,
@@ -32,6 +33,7 @@ export const DeepdaanEditor: React.FC<{
   project: DeepdaanProject
   onChangeConfig: (config: DeepdaanConfig) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
+  onImportUrl?: (url: string) => Promise<MediaAsset>
   uploading: boolean
   onUploadFiles: (files: File[]) => Promise<void>
   mediaError?: string | null
@@ -43,6 +45,7 @@ export const DeepdaanEditor: React.FC<{
   project,
   onChangeConfig,
   onUploadFile,
+  onImportUrl,
   uploading,
   onUploadFiles,
   mediaError,
@@ -73,6 +76,7 @@ export const DeepdaanEditor: React.FC<{
   const duration = activeSponsor
     ? getDeepdaanDurationInFrames(project, activeSponsor.id)
     : 0
+  const outputDimensions = getProjectRenderDimensions(project, activeSponsor?.id)
   const issues = getDeepdaanIssues(project, { forRender: true })
   const fatal = issues.filter((issue) => issue.severity === 'fatal')
   const warnings = issues.filter((issue) => issue.severity === 'warning')
@@ -183,6 +187,7 @@ export const DeepdaanEditor: React.FC<{
               value={config.baseVideoMediaId}
               onChange={(baseVideoMediaId) => patch({ baseVideoMediaId })}
               onUploadFile={onUploadFile}
+              onImportUrl={onImportUrl}
               noneLabel="Choose the base video"
             />
             <FormField label="Card label" hint="Shown above the sponsor name on photo cards.">
@@ -282,6 +287,7 @@ export const DeepdaanEditor: React.FC<{
               value={config.cardBackgroundMediaId}
               onChange={(cardBackgroundMediaId) => patch({ cardBackgroundMediaId })}
               onUploadFile={onUploadFile}
+              onImportUrl={onImportUrl}
               noneLabel="Theme gradient"
             />
             <MediaPicker
@@ -359,6 +365,7 @@ export const DeepdaanEditor: React.FC<{
         project={project}
         uploading={uploading}
         onUploadFiles={onUploadFiles}
+        onImportUrl={onImportUrl}
         error={mediaError ?? undefined}
       />
 
@@ -494,8 +501,8 @@ export const DeepdaanEditor: React.FC<{
                     component={VideoComposition}
                     inputProps={{ project, sponsorId: activeSponsor.id }}
                     durationInFrames={Math.max(1, duration)}
-                    compositionWidth={project.width}
-                    compositionHeight={project.height}
+                    compositionWidth={outputDimensions.width}
+                    compositionHeight={outputDimensions.height}
                     fps={project.fps}
                     controls
                     loop
@@ -520,7 +527,7 @@ export const DeepdaanEditor: React.FC<{
                 </div>
                 <div className="preview-meta">
                   <span>
-                    {project.width} × {project.height}
+                    {outputDimensions.width} × {outputDimensions.height}
                   </span>
                   <span>{project.fps} fps</span>
                   <span>{formatClock(duration / project.fps)}</span>

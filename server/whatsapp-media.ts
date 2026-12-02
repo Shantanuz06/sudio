@@ -2,35 +2,59 @@
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { probeMedia, type ProbedMedia } from './metadata'
 import { RENDER_DIR } from './paths'
+import { getJob, saveJob } from './store'
 
 const execFileAsync = promisify(execFile)
 
-const WHATSAPP_MAX_BYTES = Number(process.env.WHATSAPP_MAX_BYTES ?? 16 * 1024 * 1024)
+const DEFAULT_WHATSAPP_MAX_BYTES = 16 * 1024 * 1024
+const configuredMaxBytes = Number(process.env.WHATSAPP_MAX_BYTES)
+const WHATSAPP_MAX_BYTES =
+  Number.isFinite(configuredMaxBytes) && configuredMaxBytes > 0
+    ? configuredMaxBytes
+    : DEFAULT_WHATSAPP_MAX_BYTES
+const AUDIO_BITRATE_KBPS = 64
+const MAX_VIDEO_BITRATE_KBPS = 2500
+const MIN_VIDEO_BITRATE_KBPS = 80
+const MAX_ATTEMPTS = 5
+
+const roundEven = (value: number): number => Math.max(2, Math.floor(value / 2) * 2)
+
+const scaleFilter = (maxWidth: number): string =>
+  `scale='trunc(min(${maxWidth},iw)/2)*2':-2`
 
 const composeFfmpegArgs = (
   sourcePath: string,
   outputPath: string,
-  scale: string,
-  videoBitrate: string,
-  audioBitrate: string,
+  maxWidth: number,
+  videoBitrateKbps: number,
+  audioBitrateKbps: number,
 ): string[] => [
   '-nostdin',
+  '-nostats',
+  '-loglevel',
+  'error',
   '-y',
   '-i',
   sourcePath,
   '-vf',
-  `scale=${scale}`,
+  scaleFilter(maxWidth),
   '-c:v',
   'libx264',
   '-preset',
   'veryfast',
+  '-pix_fmt',
+  'yuv420p',
   '-b:v',
-  videoBitrate,
-  '-c:a',
-  'aac',
-  '-b:a',
-  audioBitrate,
+  `${videoBitrateKbps}k`,
+  '-maxrate',
+  `${Math.round(videoBitrateKbps * 1.2)}k`,
+  '-bufsize',
+  `${Math.round(videoBitrateKbps * 2)}k`,
+  ...(audioBitrateKbps > 0
+    ? ['-c:a', 'aac', '-b:a', `${audioBitrateKbps}k`]
+    : ['-an']),
   '-movflags',
   '+faststart',
   outputPath,
@@ -47,7 +71,24 @@ export const resolveFfmpegPath = (): string => {
       return candidate
     }
   }
-  throw new Error('ffmpeg executable not found. Set FFMPEG_PATH or install ffmpeg.')
+  return 'ffmpeg'
+}
+
+const initialVideoBitrate = (
+  durationInSeconds: number | undefined,
+  hasAudio: boolean,
+): number => {
+  if (!durationInSeconds || durationInSeconds <= 0) {
+    return 800
+  }
+  const audioKbps = hasAudio ? AUDIO_BITRATE_KBPS : 0
+  const totalKbps = Math.floor(
+    (WHATSAPP_MAX_BYTES * 8 * 0.9) / durationInSeconds / 1000,
+  )
+  return Math.min(
+    MAX_VIDEO_BITRATE_KBPS,
+    Math.max(MIN_VIDEO_BITRATE_KBPS, totalKbps - audioKbps),
+  )
 }
 
 export const compressWhatsAppFile = async (
@@ -55,41 +96,142 @@ export const compressWhatsAppFile = async (
   outputPath: string,
 ): Promise<{ path: string; sizeBytes: number }> => {
   const ffmpegPath = resolveFfmpegPath()
-  const attempts = [
-    { scale: '854:-2', videoBitrate: '800k', audioBitrate: '64k' },
-    { scale: '640:-2', videoBitrate: '600k', audioBitrate: '48k' },
-  ]
-  let lastError: Error = new Error('Could not compress WhatsApp media.')
-  for (const attempt of attempts) {
+  const metadata: ProbedMedia | undefined = await probeMedia(sourcePath).catch(
+    () => undefined,
+  )
+  const hasAudio = metadata?.hasAudio !== false
+  const audioBitrateKbps = hasAudio ? AUDIO_BITRATE_KBPS : 0
+
+  let maxWidth = 854
+  let videoBitrateKbps = initialVideoBitrate(metadata?.durationInSeconds, hasAudio)
+  let lastError: Error = new Error(
+    `Could not compress the video below ${Math.round(WHATSAPP_MAX_BYTES / (1024 * 1024))} MB.`,
+  )
+
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     try {
       await execFileAsync(
         ffmpegPath,
-        composeFfmpegArgs(sourcePath, outputPath, attempt.scale, attempt.videoBitrate, attempt.audioBitrate),
+        composeFfmpegArgs(
+          sourcePath,
+          outputPath,
+          maxWidth,
+          videoBitrateKbps,
+          audioBitrateKbps,
+        ),
+        { maxBuffer: 4 * 1024 * 1024 },
       )
       const stat = await fs.promises.stat(outputPath)
       if (stat.size <= WHATSAPP_MAX_BYTES) {
         return { path: outputPath, sizeBytes: stat.size }
       }
-      lastError = new Error(`WhatsApp media exceeds the ${WHATSAPP_MAX_BYTES} byte limit.`)
+
+      const ratio = WHATSAPP_MAX_BYTES / stat.size
+      videoBitrateKbps = Math.max(
+        MIN_VIDEO_BITRATE_KBPS,
+        Math.floor(videoBitrateKbps * ratio * 0.9),
+      )
+      maxWidth = Math.max(240, roundEven(maxWidth * 0.8))
+      lastError = new Error(
+        `The video is still ${(stat.size / (1024 * 1024)).toFixed(1)} MB after compression.`,
+      )
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error))
     }
   }
-  throw lastError
+
+  fs.rmSync(outputPath, { force: true })
+  throw new Error(
+    `Could not compress the video below ${Math.round(WHATSAPP_MAX_BYTES / (1024 * 1024))} MB. ${lastError.message}`,
+    { cause: lastError },
+  )
+}
+
+const replaceFile = async (sourcePath: string, targetPath: string): Promise<void> => {
+  try {
+    await fs.promises.rename(sourcePath, targetPath)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'EEXIST' && code !== 'EPERM' && code !== 'ENOTEMPTY') {
+      throw error
+    }
+    await fs.promises.rm(targetPath, { force: true })
+    await fs.promises.rename(sourcePath, targetPath)
+  }
+}
+
+const updateOutputSize = (
+  projectId: string,
+  jobId: string,
+  fileName: string,
+  sizeBytes: number,
+): void => {
+  try {
+    const job = getJob(jobId)
+    if (!job || job.projectId !== projectId) {
+      return
+    }
+    const output = job.outputs.find((item) => item.fileName === fileName)
+    if (!output || output.sizeBytes === sizeBytes) {
+      return
+    }
+    output.sizeBytes = sizeBytes
+    saveJob(job)
+  } catch {
+    // Size metadata is best-effort; the compressed file is already in place.
+  }
 }
 
 export const ensureWhatsAppCopy = async (
   projectId: string,
   jobId: string,
   output: { fileName: string },
-): Promise<{ fileName: string; path: string; sizeBytes: number }> => {
-  const sourcePath = path.join(RENDER_DIR, projectId, jobId, output.fileName)
-  const whatsappDir = path.join(RENDER_DIR, projectId, jobId, 'whatsapp')
-  fs.mkdirSync(whatsappDir, { recursive: true })
-  const whatsappPath = path.join(whatsappDir, output.fileName)
-  if (!fs.existsSync(whatsappPath)) {
-    await compressWhatsAppFile(sourcePath, whatsappPath)
+): Promise<{ fileName: string; path: string; sizeBytes: number; compressed: boolean }> => {
+  const jobDir = path.join(RENDER_DIR, projectId, jobId)
+  const sourcePath = path.join(jobDir, output.fileName)
+  const sourceStat = await fs.promises.stat(sourcePath)
+  if (sourceStat.size <= WHATSAPP_MAX_BYTES) {
+    return {
+      fileName: output.fileName,
+      path: sourcePath,
+      sizeBytes: sourceStat.size,
+      compressed: false,
+    }
   }
-  const stat = await fs.promises.stat(whatsappPath)
-  return { fileName: output.fileName, path: whatsappPath, sizeBytes: stat.size }
+
+  const legacyPath = path.join(jobDir, 'whatsapp', output.fileName)
+  if (fs.existsSync(legacyPath)) {
+    const stat = await fs.promises.stat(legacyPath)
+    if (stat.size <= WHATSAPP_MAX_BYTES) {
+      await replaceFile(legacyPath, sourcePath)
+      updateOutputSize(projectId, jobId, output.fileName, stat.size)
+      return {
+        fileName: output.fileName,
+        path: sourcePath,
+        sizeBytes: stat.size,
+        compressed: true,
+      }
+    }
+    fs.rmSync(legacyPath, { force: true })
+  }
+
+  const parsed = path.parse(sourcePath)
+  const tempPath = path.join(
+    parsed.dir,
+    `${parsed.name}.compressing-${Date.now()}${parsed.ext}`,
+  )
+  try {
+    const compressed = await compressWhatsAppFile(sourcePath, tempPath)
+    await replaceFile(tempPath, sourcePath)
+    updateOutputSize(projectId, jobId, output.fileName, compressed.sizeBytes)
+    return {
+      fileName: output.fileName,
+      path: sourcePath,
+      sizeBytes: compressed.sizeBytes,
+      compressed: true,
+    }
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true })
+    throw error
+  }
 }

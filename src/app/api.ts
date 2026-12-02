@@ -1,5 +1,5 @@
 import type { MediaAsset, Project } from '../../shared/project'
-import type { RenderJob, RenderMode } from '../../shared/jobs'
+import type { CompressRendersResponse, RenderJob, RenderMode } from '../../shared/jobs'
 import type { PublishRecord, PublishRequest, PublishResponse } from '../../shared/publish'
 import type {
   Contact,
@@ -66,6 +66,16 @@ export const api = {
     })
   },
 
+  importMediaFromUrl: (
+    projectId: string,
+    url: string,
+  ): Promise<{ asset: MediaAsset; project: Project }> =>
+    request(`/api/projects/${encodeURIComponent(projectId)}/media/import`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ url }),
+    }),
+
   startRender: (projectId: string, mode: RenderMode): Promise<RenderJob> =>
     request(`/api/projects/${encodeURIComponent(projectId)}/render`, {
       method: 'POST',
@@ -78,6 +88,16 @@ export const api = {
 
   listJobs: (projectId: string): Promise<RenderJob[]> =>
     request(`/api/projects/${encodeURIComponent(projectId)}/renders`),
+
+  compressRenders: (
+    jobId: string,
+    fileNames?: string[],
+  ): Promise<CompressRendersResponse> =>
+    request(`/api/renders/${encodeURIComponent(jobId)}/compress`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ fileNames }),
+    }),
 
   publish: (projectId: string, payload: PublishRequest): Promise<PublishResponse> =>
     request(`/api/projects/${encodeURIComponent(projectId)}/publish`, {

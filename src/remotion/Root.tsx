@@ -2,7 +2,11 @@ import type React from 'react'
 import { Composition } from 'remotion'
 import { getDeepdaanDurationInFrames } from '../../shared/deepdaan'
 import { createProjectFromFormat } from '../../shared/formats'
-import type { Id, Project } from '../../shared/project'
+import {
+  getProjectRenderDimensions,
+  type Id,
+  type Project,
+} from '../../shared/project'
 import { getTotalDurationInFrames } from '../../shared/timeline'
 import { VideoComposition } from '../engine/VideoComposition'
 
@@ -28,11 +32,15 @@ export const RemotionRoot: React.FC = () => {
       }: {
         props: { project: Project; sponsorId?: Id }
       }) => {
+        const dimensions = getProjectRenderDimensions(
+          props.project,
+          props.sponsorId,
+        )
         return {
           durationInFrames: Math.max(1, projectDuration(props.project, props.sponsorId)),
           fps: props.project.fps,
-          width: props.project.width,
-          height: props.project.height,
+          width: dimensions.width,
+          height: dimensions.height,
         }
       }}
     />

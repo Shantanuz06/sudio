@@ -28,3 +28,15 @@ export interface RenderJob {
 export interface RenderRequest {
   mode: RenderMode
 }
+
+export interface CompressRenderResult {
+  fileName: string
+  sizeBytes?: number
+  compressed?: boolean
+  url?: string
+  error?: string
+}
+
+export interface CompressRendersResponse {
+  results: CompressRenderResult[]
+}

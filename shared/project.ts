@@ -244,6 +244,60 @@ export function getMediaById(project: Project, mediaId: string | undefined): Med
   return project.media.find((media) => media.id === mediaId)
 }
 
+export interface RenderDimensions {
+  width: number
+  height: number
+}
+
+function getVideoDimensions(
+  project: Project,
+  mediaId: string | undefined,
+): RenderDimensions | undefined {
+  const media = getMediaById(project, mediaId)
+  if (!media || media.kind !== 'video') {
+    return undefined
+  }
+  if (
+    !Number.isFinite(media.width) ||
+    !Number.isFinite(media.height) ||
+    !media.width ||
+    !media.height
+  ) {
+    return undefined
+  }
+  return { width: Math.round(media.width), height: Math.round(media.height) }
+}
+
+export function getProjectRenderDimensions(
+  project: Project,
+  sponsorId?: Id,
+): RenderDimensions {
+  if (project.kind === 'deepdaan') {
+    return (
+      getVideoDimensions(project, project.deepdaan.baseVideoMediaId) ?? {
+        width: project.width,
+        height: project.height,
+      }
+    )
+  }
+
+  const sponsor = sponsorId
+    ? project.sponsors.find((item) => item.id === sponsorId)
+    : undefined
+  const segments: Segment[] = sponsor
+    ? [sponsor, project.opening, project.closing]
+    : [project.opening, ...project.sponsors, project.closing]
+
+  for (const segment of segments) {
+    const dimensions = getVideoDimensions(project, segment.video?.mediaId)
+    if (dimensions) {
+      return dimensions
+    }
+  }
+
+  return { width: project.width, height: project.height }
+}
+
 export function getMediaMaxFrames(media: MediaAsset | undefined, fps: number): number | undefined {
   if (!media || media.durationInSeconds === undefined) {
     return undefined

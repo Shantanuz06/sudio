@@ -1,5 +1,6 @@
 import type React from 'react'
 import type { MediaAsset, Project } from '../../../shared/project'
+import { MediaUrlImport } from './MediaUrlImport'
 
 const formatBytes = (bytes: number): string => {
   if (bytes < 1024 * 1024) {
@@ -26,8 +27,9 @@ export const MediaLibrary: React.FC<{
   project: Project
   uploading: boolean
   onUploadFiles: (files: File[]) => Promise<void>
+  onImportUrl?: (url: string) => Promise<MediaAsset>
   error?: string
-}> = ({ project, uploading, onUploadFiles, error }) => {
+}> = ({ project, uploading, onUploadFiles, onImportUrl, error }) => {
   return (
     <section className="card">
       <div className="card-header">
@@ -54,6 +56,7 @@ export const MediaLibrary: React.FC<{
         </label>
       </div>
       <div className="card-body">
+        {onImportUrl ? <MediaUrlImport onImport={onImportUrl} /> : null}
         {error ? <p className="inline-error">{error}</p> : null}
         {project.media.length === 0 ? (
           <p className="empty">No media yet. Upload the opening, sponsor footage, closing, logos and audio.</p>

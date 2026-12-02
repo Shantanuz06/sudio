@@ -6,7 +6,7 @@ import type { PublishRecord, PublishResult } from '../../shared/publish'
 import type { Project } from '../../shared/project'
 import type { RenderJob, RenderOutput } from '../../shared/jobs'
 import type { Contact, ContactImportPreview, ContactImportResult } from '../../shared/contacts'
-import { normalizeContactName } from '../../shared/contacts'
+import { normalizeContactName, normalizePhone } from '../../shared/contacts'
 import type { PublishJob } from '../../shared/publish-jobs'
 import {
   DEFAULT_TEMPLATE_LANGUAGE,
@@ -15,12 +15,20 @@ import {
   type PublishSettings,
 } from '../../shared/publish-settings'
 
-type ViewMode = 'list' | 'grid'
 type SortKey = 'name' | 'duration' | 'size' | 'status' | 'date'
 
 interface Draft {
   to: string
   body: string
+}
+
+type DraftState = 'empty' | 'invalid' | 'unsaved' | 'saved'
+
+interface CompressedVideo {
+  sizeBytes?: number
+  url?: string
+  compressed?: boolean
+  error?: string
 }
 
 interface PublisherData {
@@ -106,7 +114,6 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const [activeJob, setActiveJob] = useState<PublishJob | null>(null)
   const [pollNonce, setPollNonce] = useState(0)
-  const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [sortKey, setSortKey] = useState<SortKey>('name')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [search, setSearch] = useState('')
@@ -115,6 +122,12 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const [sendResults, setSendResults] = useState<Record<string, PublishResult>>({})
   const [sendingFile, setSendingFile] = useState<string | null>(null)
   const [sendingAll, setSendingAll] = useState(false)
+  const [compressedVideos, setCompressedVideos] = useState<Record<string, CompressedVideo>>({})
+  const [compressing, setCompressing] = useState(false)
+  const [compressingFile, setCompressingFile] = useState<string | null>(null)
+  const [compressProgress, setCompressProgress] = useState({ done: 0, total: 0 })
+  const [savingFile, setSavingFile] = useState<string | null>(null)
+  const [savingNumbers, setSavingNumbers] = useState(false)
   const [templateName, setTemplateName] = useState(DEFAULT_TEMPLATE_NAME)
   const [language, setLanguage] = useState(DEFAULT_TEMPLATE_LANGUAGE)
   const [body, setBody] = useState('')
@@ -128,6 +141,9 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const [newContactBody, setNewContactBody] = useState('')
   const [addingContact, setAddingContact] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const compressRunRef = useRef(0)
+  const draftsRef = useRef<Record<string, Draft>>({})
+  const draftSaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
   useEffect(() => {
     let cancelled = false
@@ -160,6 +176,19 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       cancelled = true
     }
   }, [projectId])
+
+  useEffect(() => {
+    draftsRef.current = drafts
+  }, [drafts])
+
+  useEffect(() => {
+    const timers = draftSaveTimersRef.current
+    return () => {
+      for (const timer of Object.values(timers)) {
+        clearTimeout(timer)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!activeJobId) {
@@ -221,6 +250,14 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     completedJobs.find((job) => job.id === selectedJobId) ?? completedJobs[0] ?? null
   const outputs = selectedJob?.outputs ?? []
 
+  useEffect(() => {
+    compressRunRef.current += 1
+    setCompressedVideos({})
+    setCompressing(false)
+    setCompressingFile(null)
+    setCompressProgress({ done: 0, total: 0 })
+  }, [selectedJob?.id])
+
   const latestByFile: Record<string, PublishRecord> = {}
   for (const record of publishes) {
     const existing = latestByFile[record.fileName]
@@ -271,17 +308,78 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     )
   }
 
+  const contactForOutput = (output: RenderOutput): Contact | undefined => {
+    const labelKey = normalizeContactName(output.label)
+    const fileKey = normalizeContactName(output.fileName.replace(/\.[^.]+$/, ''))
+    return contacts.find(
+      (contact) =>
+        contact.matchKey === labelKey ||
+        contact.matchKey === fileKey ||
+        normalizeContactName(contact.name) === labelKey ||
+        normalizeContactName(contact.name) === fileKey,
+    )
+  }
+
+  const draftState = (output: RenderOutput): DraftState => {
+    const draft = drafts[output.fileName]
+    const raw = (draft?.to ?? '').trim()
+    if (!raw) {
+      return 'empty'
+    }
+    const normalized = normalizePhone(raw)
+    if (!normalized.phone) {
+      return 'invalid'
+    }
+    const contact = contactForOutput(output)
+    if (!contact || contact.phone !== normalized.phone) {
+      return 'unsaved'
+    }
+    const draftBody = draft?.body?.trim() ?? ''
+    const contactBody = contact.body?.trim() ?? ''
+    return draftBody && draftBody !== contactBody ? 'unsaved' : 'saved'
+  }
+
+  const draftStates = new Map(outputs.map((output) => [output.fileName, draftState(output)]))
   const matchedContacts = contacts.filter((contact) => matchedOutputFor(contact))
   const unmatchedContacts = contacts.length - matchedContacts.length
   const manualCount = outputs.filter(
     (output) => (drafts[output.fileName]?.to ?? '').trim() !== '',
   ).length
+  const unsavedCount = outputs.filter(
+    (output) => draftStates.get(output.fileName) === 'unsaved',
+  ).length
+  const invalidCount = outputs.filter(
+    (output) => draftStates.get(output.fileName) === 'invalid',
+  ).length
 
-  const updateDraft = (fileName: string, patch: Partial<Draft>): void => {
-    setDrafts((current) => ({
-      ...current,
-      [fileName]: { ...(current[fileName] ?? { to: '', body: '' }), ...patch },
-    }))
+  const scheduleAutoSave = (output: RenderOutput, draft: Draft): void => {
+    const fileName = output.fileName
+    const pending = draftSaveTimersRef.current[fileName]
+    if (pending) {
+      clearTimeout(pending)
+      delete draftSaveTimersRef.current[fileName]
+    }
+    const phone = normalizePhone(draft.to).phone
+    if (!phone) {
+      return
+    }
+    const existing = contactForOutput(output)
+    const bodyText = draft.body.trim()
+    if (existing && existing.phone === phone && (existing.body?.trim() ?? '') === bodyText) {
+      return
+    }
+    draftSaveTimersRef.current[fileName] = setTimeout(() => {
+      delete draftSaveTimersRef.current[fileName]
+      void saveOutputNumber(output, draft, { silent: true })
+    }, 700)
+  }
+
+  const updateDraft = (output: RenderOutput, patch: Partial<Draft>): void => {
+    const fileName = output.fileName
+    const next = { ...(draftsRef.current[fileName] ?? { to: '', body: '' }), ...patch }
+    draftsRef.current = { ...draftsRef.current, [fileName]: next }
+    setDrafts((current) => ({ ...current, [fileName]: next }))
+    scheduleAutoSave(output, next)
   }
 
   const refreshPublishes = async (): Promise<void> => {
@@ -293,7 +391,22 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     if (!project || !selectedJob) {
       return
     }
-    const draft = drafts[output.fileName] ?? { to: '', body: '' }
+    const draft = draftsRef.current[output.fileName] ?? { to: '', body: '' }
+    if (!draft.to.trim()) {
+      setError('Enter a mobile number first.')
+      return
+    }
+    const state = draftState(output)
+    if (state === 'invalid') {
+      setError('Enter a valid mobile number.')
+      return
+    }
+    if (state === 'unsaved') {
+      const saved = await saveOutputNumber(output, draft)
+      if (!saved) {
+        return
+      }
+    }
     setSendingFile(output.fileName)
     setError(null)
     try {
@@ -306,6 +419,23 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       const result = response.results[0]
       if (result) {
         setSendResults((current) => ({ ...current, [output.fileName]: result }))
+        const whatsappSize = result.whatsappFileSizeBytes
+        if (whatsappSize !== undefined) {
+          setJobs((current) =>
+            current.map((job) =>
+              job.id === selectedJob.id
+                ? {
+                    ...job,
+                    outputs: job.outputs.map((item) =>
+                      item.fileName === output.fileName
+                        ? { ...item, sizeBytes: whatsappSize }
+                        : item,
+                    ),
+                  }
+                : job,
+            ),
+          )
+        }
       }
       await refreshPublishes()
     } catch (sendError) {
@@ -315,30 +445,256 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     }
   }
 
-  const sendToContacts = async (): Promise<void> => {
+  const mergeSavedContacts = (saved: Contact[]): void => {
+    setContacts((current) => {
+      const map = new Map(current.map((contact) => [contact.id, contact]))
+      for (const contact of saved) {
+        map.set(contact.id, contact)
+      }
+      return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+    })
+  }
+
+  const sendSaved = async (): Promise<void> => {
     if (!project || !selectedJob) {
       return
     }
     if (matchedContacts.length === 0) {
-      setError('No contacts match a rendered video yet. Import contacts or add them manually.')
+      setError('No saved numbers match a rendered video yet. Save or import numbers first.')
+      return
+    }
+    if (
+      matchedContacts.length > 1 &&
+      !window.confirm(
+        `Send ${matchedContacts.length} saved videos now? Already-sent numbers are included.`,
+      )
+    ) {
       return
     }
     setSendingAll(true)
     setError(null)
+    setNotice(null)
     try {
       const job = await api.startPublishJob(project.id, {
         renderJobId: selectedJob.id,
         templateName: templateName || undefined,
         language: language || undefined,
         body: body || undefined,
+        contactIds: matchedContacts.map((contact) => contact.id),
       })
       setActiveJob(job)
       setActiveJobId(job.id)
       setPollNonce((value) => value + 1)
+      setNotice(
+        `Started sending to ${matchedContacts.length} saved number${
+          matchedContacts.length === 1 ? '' : 's'
+        }.`,
+      )
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'Could not start publishing.')
     } finally {
       setSendingAll(false)
+    }
+  }
+
+  const compressVideos = async (): Promise<void> => {
+    if (!selectedJob || outputs.length === 0) {
+      return
+    }
+    const runId = compressRunRef.current + 1
+    compressRunRef.current = runId
+    setCompressing(true)
+    setCompressingFile(null)
+    setCompressProgress({ done: 0, total: outputs.length })
+    setError(null)
+    setNotice(null)
+    let compressedCount = 0
+    let failedCount = 0
+    for (let index = 0; index < outputs.length; index += 1) {
+      const output = outputs[index]
+      setCompressingFile(output.fileName)
+      setCompressProgress({ done: index, total: outputs.length })
+      try {
+        const response = await api.compressRenders(selectedJob.id, [output.fileName])
+        if (compressRunRef.current !== runId) {
+          return
+        }
+        const result = response.results[0]
+        if (!result || result.error) {
+          failedCount += 1
+          setCompressedVideos((current) => ({
+            ...current,
+            [output.fileName]: { error: result?.error ?? 'Could not compress the video.' },
+          }))
+          continue
+        }
+        if (result.compressed) {
+          compressedCount += 1
+        }
+        const compressedSize = result.sizeBytes
+        setCompressedVideos((current) => ({
+          ...current,
+          [output.fileName]: {
+            sizeBytes: result.sizeBytes,
+            url: result.url,
+            compressed: result.compressed,
+          },
+        }))
+        if (compressedSize !== undefined) {
+          setJobs((current) =>
+            current.map((job) =>
+              job.id === selectedJob.id
+                ? {
+                    ...job,
+                    outputs: job.outputs.map((item) =>
+                      item.fileName === output.fileName
+                        ? { ...item, sizeBytes: compressedSize }
+                        : item,
+                    ),
+                  }
+                : job,
+            ),
+          )
+        }
+      } catch (compressError) {
+        if (compressRunRef.current !== runId) {
+          return
+        }
+        failedCount += 1
+        setCompressedVideos((current) => ({
+          ...current,
+          [output.fileName]: {
+            error:
+              compressError instanceof Error
+                ? compressError.message
+                : 'Could not compress the video.',
+          },
+        }))
+      }
+    }
+    if (compressRunRef.current !== runId) {
+      return
+    }
+    setCompressingFile(null)
+    setCompressing(false)
+    setCompressProgress({ done: outputs.length, total: outputs.length })
+    if (failedCount > 0) {
+      setError(
+        `Compressed ${outputs.length - failedCount} of ${outputs.length} video${
+          outputs.length === 1 ? '' : 's'
+        }. ${failedCount} failed.`,
+      )
+    } else if (compressedCount > 0) {
+      setNotice(
+        `Replaced ${compressedCount} video${compressedCount === 1 ? '' : 's'} with compressed WhatsApp copies.`,
+      )
+    } else {
+      setNotice('All videos are already under 16 MB.')
+    }
+  }
+
+  const saveNumbers = async (): Promise<void> => {
+    if (!project || !selectedJob) {
+      return
+    }
+    for (const [fileName, timer] of Object.entries(draftSaveTimersRef.current)) {
+      clearTimeout(timer)
+      delete draftSaveTimersRef.current[fileName]
+    }
+    const manual = outputs
+      .map((output) => {
+        if (draftState(output) !== 'unsaved') {
+          return null
+        }
+        const draft = drafts[output.fileName]
+        const phone = draft?.to?.trim() ?? ''
+        if (!phone) {
+          return null
+        }
+        return {
+          name: output.label,
+          phone,
+          body: draft?.body?.trim() || undefined,
+        }
+      })
+      .filter(
+        (item): item is { name: string; phone: string; body: string | undefined } => item !== null,
+      )
+    if (manual.length === 0) {
+      setError('Enter at least one mobile number to save.')
+      return
+    }
+    setSavingNumbers(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const saved = await api.bulkUpsertContacts(project.id, manual)
+      if (saved.contacts.length === 0) {
+        setError('No valid mobile numbers to save. Check the numbers and try again.')
+        return
+      }
+      mergeSavedContacts(saved.contacts)
+      setNotice(
+        `Saved ${saved.contacts.length} number${saved.contacts.length === 1 ? '' : 's'}` +
+          (saved.skipped > 0 ? `, skipped ${saved.skipped}` : '') +
+          '. Use "Send saved" when you are ready.',
+      )
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save the numbers.')
+    } finally {
+      setSavingNumbers(false)
+    }
+  }
+
+  const saveOutputNumber = async (
+    output: RenderOutput,
+    draftOverride?: Draft,
+    options?: { silent?: boolean },
+  ): Promise<boolean> => {
+    if (!project) {
+      return false
+    }
+    const pending = draftSaveTimersRef.current[output.fileName]
+    if (pending) {
+      clearTimeout(pending)
+      delete draftSaveTimersRef.current[output.fileName]
+    }
+    const draft =
+      draftOverride ?? draftsRef.current[output.fileName] ?? { to: '', body: '' }
+    const phone = draft.to.trim()
+    if (!phone) {
+      setError('Enter a mobile number first.')
+      return false
+    }
+    if (!normalizePhone(phone).phone) {
+      setError('That mobile number is not valid. Check the number and try again.')
+      return false
+    }
+    setSavingFile(output.fileName)
+    setError(null)
+    setNotice(null)
+    try {
+      const result = await api.bulkUpsertContacts(project.id, [
+        {
+          name: output.label,
+          phone,
+          body: draft.body.trim() || undefined,
+        },
+      ])
+      if (result.contacts.length === 0) {
+        setError('That mobile number is not valid. Check the number and try again.')
+        return false
+      }
+      mergeSavedContacts(result.contacts)
+      if (!options?.silent) {
+        setNotice(`Saved ${output.label} (${result.contacts[0].phone}).`)
+      }
+      return true
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save the number.')
+      return false
+    } finally {
+      setSavingFile(null)
     }
   }
 
@@ -362,68 +718,6 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       )
     } finally {
       setSettingsSaving(false)
-    }
-  }
-
-  const saveAndSendAll = async (): Promise<void> => {
-    if (!project || !selectedJob) {
-      return
-    }
-    const manual = outputs
-      .map((output) => {
-        const draft = drafts[output.fileName]
-        const phone = draft?.to?.trim() ?? ''
-        if (!phone) {
-          return null
-        }
-        return {
-          name: output.label,
-          phone,
-          body: draft?.body?.trim() || body || undefined,
-        }
-      })
-      .filter(
-        (item): item is { name: string; phone: string; body: string | undefined } => item !== null,
-      )
-    if (manual.length === 0) {
-      setError('Enter at least one mobile number to save and send.')
-      return
-    }
-    setSendingAll(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const saved = await api.bulkUpsertContacts(project.id, manual)
-      if (saved.contacts.length === 0) {
-        setError('No valid mobile numbers to send. Check the numbers and try again.')
-        return
-      }
-      const job = await api.startPublishJob(project.id, {
-        renderJobId: selectedJob.id,
-        templateName: templateName || undefined,
-        language: language || undefined,
-        body: body || undefined,
-        contactIds: saved.contacts.map((contact) => contact.id),
-      })
-      setContacts((current) => {
-        const map = new Map(current.map((contact) => [contact.id, contact]))
-        for (const contact of saved.contacts) {
-          map.set(contact.id, contact)
-        }
-        return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
-      })
-      setActiveJob(job)
-      setActiveJobId(job.id)
-      setPollNonce((value) => value + 1)
-      setNotice(
-        `Saved ${saved.contacts.length} number${saved.contacts.length === 1 ? '' : 's'}` +
-          (saved.skipped > 0 ? `, skipped ${saved.skipped}.` : '.') +
-          ' Sending started.',
-      )
-    } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : 'Could not save and send.')
-    } finally {
-      setSendingAll(false)
     }
   }
 
@@ -521,7 +815,7 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const addContact = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
     if (!newContactName.trim() || !newContactPhone.trim()) {
-      setError('Enter a name and phone number to add a contact.')
+      setError('Enter a name and phone number to save.')
       return
     }
     setAddingContact(true)
@@ -537,7 +831,7 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       setNewContactBody('')
       await reload()
     } catch (addError) {
-      setError(addError instanceof Error ? addError.message : 'Could not add the contact.')
+      setError(addError instanceof Error ? addError.message : 'Could not save the number.')
     } finally {
       setAddingContact(false)
     }
@@ -549,19 +843,19 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       await api.deleteContact(projectId, contact.id)
       setContacts((current) => current.filter((item) => item.id !== contact.id))
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : 'Could not remove the contact.')
+      setError(removeError instanceof Error ? removeError.message : 'Could not remove the saved number.')
     }
   }
 
   const clearContacts = async (): Promise<void> => {
-    if (!window.confirm('Remove all contacts for this project?')) {
+    if (!window.confirm('Remove all saved numbers for this project?')) {
       return
     }
     try {
       await api.clearContacts(projectId)
       setContacts([])
     } catch (clearError) {
-      setError(clearError instanceof Error ? clearError.message : 'Could not clear contacts.')
+      setError(clearError instanceof Error ? clearError.message : 'Could not clear saved numbers.')
     }
   }
 
@@ -600,6 +894,10 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const selectedDraft = selectedOutput
     ? (drafts[selectedOutput.fileName] ?? { to: '', body: '' })
     : { to: '', body: '' }
+  const selectedDraftState = selectedOutput
+    ? (draftStates.get(selectedOutput.fileName) ?? 'empty')
+    : 'empty'
+  const selectedSavedContact = selectedOutput ? contactForOutput(selectedOutput) : undefined
 
   return (
     <div className="editor publisher">
@@ -626,19 +924,8 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
           >
             {importing ? 'Reading…' : 'Import Excel/CSV'}
           </button>
-          <button
-            className="btn primary"
-            disabled={sendingAll || jobRunning || manualCount === 0 || !selectedJob}
-            onClick={() => void saveAndSendAll()}
-          >
-            {sendingAll ? 'Working…' : `Save & send all (${manualCount})`}
-          </button>
-          <button
-            className="btn ghost"
-            disabled={sendingAll || jobRunning || matchedContacts.length === 0 || !selectedJob}
-            onClick={() => void sendToContacts()}
-          >
-            {`Send contacts (${matchedContacts.length})`}
+          <button className="btn ghost" onClick={downloadTemplate} disabled={!project}>
+            Download template
           </button>
         </div>
       </header>
@@ -648,6 +935,59 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
 
       <div className="editor-body">
         <div className="editor-left">
+          <div className="publish-action-wrap">
+            <div className="publish-action-bar">
+              <div className="publish-summary">
+                <span>
+                  <strong>{manualCount}</strong> entered
+                </span>
+                <span className="summary-divider" />
+                <span>
+                  <strong>{contacts.length}</strong> saved
+                </span>
+                <span className="summary-divider" />
+                <span>
+                  <strong>{matchedContacts.length}</strong> matched
+                </span>
+                {unsavedCount > 0 ? (
+                  <>
+                    <span className="summary-divider" />
+                    <span className="summary-warn">{unsavedCount} unsaved</span>
+                  </>
+                ) : null}
+                {invalidCount > 0 ? (
+                  <>
+                    <span className="summary-divider" />
+                    <span className="summary-invalid">{invalidCount} invalid</span>
+                  </>
+                ) : null}
+              </div>
+              <div className="publish-action-buttons">
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={savingNumbers || jobRunning || unsavedCount === 0 || !selectedJob}
+                  onClick={() => void saveNumbers()}
+                  title="Save entered numbers without sending"
+                >
+                  {savingNumbers ? 'Saving…' : `Save numbers (${unsavedCount})`}
+                </button>
+                <button
+                  type="button"
+                  className="btn small primary"
+                  disabled={sendingAll || jobRunning || matchedContacts.length === 0 || !selectedJob}
+                  onClick={() => void sendSaved()}
+                  title="Send to every saved number matched to this render"
+                >
+                  {sendingAll ? 'Starting…' : `Send saved (${matchedContacts.length})`}
+                </button>
+              </div>
+            </div>
+            <p className="publish-hint">
+              Valid numbers save automatically. "Send saved" starts a background job for every
+              saved number matched to this render.
+            </p>
+          </div>
           <section className="card">
             <div className="card-header publisher-card-header">
               <div>
@@ -657,28 +997,30 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                 </p>
               </div>
               <div className="publisher-toolbar">
-                <div className="view-toggle">
-                  <button
-                    type="button"
-                    className={viewMode === 'list' ? 'active' : ''}
-                    onClick={() => setViewMode('list')}
-                  >
-                    Content
-                  </button>
-                  <button
-                    type="button"
-                    className={viewMode === 'grid' ? 'active' : ''}
-                    onClick={() => setViewMode('grid')}
-                  >
-                    Grid
-                  </button>
-                </div>
                 <input
                   className="publisher-search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search videos"
                 />
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={compressing || !selectedJob || outputs.length === 0}
+                  onClick={() => void compressVideos()}
+                  title={
+                    compressingFile
+                      ? `Compressing ${compressingFile}…`
+                      : 'Create WhatsApp-ready copies under 16 MB'
+                  }
+                >
+                  {compressing
+                    ? `Compressing ${Math.min(
+                        compressProgress.done + 1,
+                        compressProgress.total,
+                      )}/${compressProgress.total}…`
+                    : 'Compress videos'}
+                </button>
                 <select
                   value={selectedJob?.id ?? ''}
                   onChange={(event) => {
@@ -697,10 +1039,9 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
             <div className="card-body">
               {outputs.length === 0 ? (
                 <p className="empty small">No rendered videos yet. Render the project first.</p>
-              ) : viewMode === 'list' ? (
+              ) : (
                 <div className="file-list">
                   <div className="file-row file-head">
-                    <span className="file-check" />
                     <span className="file-thumb" />
                     <button type="button" className="file-col sortable" onClick={() => toggleSort('name')}>
                       Name {sortKey === 'name' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
@@ -717,27 +1058,23 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                     <button type="button" className="file-col sortable" onClick={() => toggleSort('date')}>
                       Date {sortKey === 'date' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
                     </button>
-                    <span className="file-col file-send-col">Send to</span>
+                    <span className="file-col file-send-col">Number · save / send</span>
                   </div>
                   {visibleOutputs.map((output) => {
                     const draft = drafts[output.fileName] ?? { to: '', body: '' }
                     const last = latestByFile[output.fileName]
                     const result = sendResults[output.fileName]
                     const isSending = sendingFile === output.fileName
+                    const isSaving = savingFile === output.fileName
+                    const state = draftStates.get(output.fileName) ?? 'empty'
+                    const savedContact = contactForOutput(output)
+                    const compressed = compressedVideos[output.fileName]
                     return (
                       <div
                         key={output.fileName}
                         className={`file-row${selectedOutput?.fileName === output.fileName ? ' selected' : ''}`}
                         onClick={() => setSelectedFileName(output.fileName)}
                       >
-                        <span className="file-check">
-                          <input
-                            type="radio"
-                            name="selected-video"
-                            checked={selectedOutput?.fileName === output.fileName}
-                            onChange={() => setSelectedFileName(output.fileName)}
-                          />
-                        </span>
                         <span className="file-thumb">
                           {selectedJob ? (
                             <img
@@ -752,7 +1089,25 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                           <small>{output.fileName}</small>
                         </span>
                         <span className="file-col">{formatHms(outputDurationMs(output))}</span>
-                        <span className="file-col">{formatBytes(output.sizeBytes)}</span>
+                        <span className="file-col file-size-col">
+                          <span>{formatBytes(output.sizeBytes)}</span>
+                          {compressed?.error ? (
+                            <small className="file-compress-error">{compressed.error}</small>
+                          ) : compressed?.compressed ? (
+                            <small className="file-compress-meta">
+                              Compressed
+                              <a
+                                href={compressed.url ?? output.url}
+                                download
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                Download
+                              </a>
+                            </small>
+                          ) : compressed ? (
+                            <small className="file-compress-meta">Already under 16 MB</small>
+                          ) : null}
+                        </span>
                         <span className="file-col">
                           <span className={`status-pill status-${last?.status ?? 'none'}`}>
                             {statusLabel(last?.status)}
@@ -763,50 +1118,40 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                         <span className="file-col file-send-col" onClick={(event) => event.stopPropagation()}>
                           <input
                             value={draft.to}
-                            onChange={(event) => updateDraft(output.fileName, { to: event.target.value })}
-                            placeholder="+91…"
+                            onChange={(event) => updateDraft(output, { to: event.target.value })}
+                            placeholder={state === 'empty' && savedContact ? savedContact.phone : '+91…'}
+                            className={state === 'invalid' ? 'invalid' : undefined}
                           />
+                          {state === 'saved' || (state === 'empty' && savedContact) ? (
+                            <span className="draft-state saved" title="Number saved">
+                              Saved
+                            </span>
+                          ) : state === 'invalid' ? (
+                            <span className="draft-state invalid" title="Enter a valid number">
+                              Invalid
+                            </span>
+                          ) : state === 'unsaved' ? (
+                            <button
+                              type="button"
+                              className="btn small ghost"
+                              disabled={isSaving || isSending}
+                              onClick={() => void saveOutputNumber(output)}
+                              title="Save this number and body without sending"
+                            >
+                              {isSaving ? '…' : 'Save'}
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="btn small primary"
-                            disabled={isSending || !draft.to}
+                            disabled={isSending || isSaving || !draft.to}
                             onClick={() => void sendOutput(output)}
+                            title="Send this video now to the number above"
                           >
                             {isSending ? '…' : 'Send'}
                           </button>
                         </span>
                       </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="file-grid">
-                  {visibleOutputs.map((output) => {
-                    const last = latestByFile[output.fileName]
-                    return (
-                      <button
-                        key={output.fileName}
-                        type="button"
-                        className={`file-tile${selectedOutput?.fileName === output.fileName ? ' selected' : ''}`}
-                        onClick={() => setSelectedFileName(output.fileName)}
-                      >
-                        <span className="file-tile-thumb">
-                          {selectedJob ? (
-                            <img
-                              src={thumbnailUrl(selectedJob.id, output.fileName)}
-                              alt=""
-                              loading="lazy"
-                            />
-                          ) : null}
-                          <span className={`status-pill status-${last?.status ?? 'none'}`}>
-                            {statusLabel(last?.status)}
-                          </span>
-                        </span>
-                        <strong>{output.label}</strong>
-                        <span className="file-tile-meta">
-                          {formatHms(outputDurationMs(output))} · {formatBytes(output.sizeBytes)}
-                        </span>
-                      </button>
                     )
                   })}
                 </div>
@@ -819,23 +1164,13 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
               <div>
                 <h3 className="card-title">Contacts</h3>
                 <p className="card-subtitle">
-                  {contacts.length} contact{contacts.length === 1 ? '' : 's'} ·{' '}
-                  {matchedContacts.length} matched · {unmatchedContacts} unmatched
+                  {contacts.length} saved · {matchedContacts.length} matched ·{' '}
+                  {unmatchedContacts} unmatched
                 </p>
               </div>
               <div className="card-header-actions">
-                <button className="btn ghost small" onClick={downloadTemplate} disabled={!project}>
-                  Download template
-                </button>
                 <button
-                  className="btn ghost small"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={importing}
-                >
-                  Import Excel/CSV
-                </button>
-                <button
-                  className="btn ghost small"
+                  className="btn small danger"
                   onClick={() => void clearContacts()}
                   disabled={contacts.length === 0}
                 >
@@ -861,14 +1196,14 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                   placeholder="Body (optional)"
                 />
                 <button type="submit" className="btn small primary" disabled={addingContact}>
-                  {addingContact ? 'Adding…' : 'Add'}
+                  {addingContact ? 'Saving…' : 'Save'}
                 </button>
               </form>
 
               {contacts.length === 0 ? (
                 <p className="empty small">
-                  No contacts yet. Download the template (video names are pre-filled), fill in the
-                  phone numbers, then import it here.
+                  No saved numbers yet. Download the template from the header (video names are
+                  pre-filled), add the phone numbers, then import it.
                 </p>
               ) : (
                 <div className="contacts-table">
@@ -1006,9 +1341,14 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                       <input
                         value={selectedDraft.to}
                         onChange={(event) =>
-                          updateDraft(selectedOutput.fileName, { to: event.target.value })
+                          updateDraft(selectedOutput, { to: event.target.value })
                         }
-                        placeholder="+91…"
+                        placeholder={
+                          selectedDraftState === 'empty' && selectedSavedContact
+                            ? selectedSavedContact.phone
+                            : '+91…'
+                        }
+                        className={selectedDraftState === 'invalid' ? 'invalid' : undefined}
                       />
                     </label>
                     <label className="field">
@@ -1016,19 +1356,57 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                       <input
                         value={selectedDraft.body}
                         onChange={(event) =>
-                          updateDraft(selectedOutput.fileName, { body: event.target.value })
+                          updateDraft(selectedOutput, { body: event.target.value })
                         }
-                        placeholder={body || 'Template body placeholder'}
+                        placeholder={
+                          selectedSavedContact?.body || body || 'Template body placeholder'
+                        }
                       />
                     </label>
-                    <button
-                      type="button"
-                      className="btn primary"
-                      disabled={sendingFile === selectedOutput.fileName || !selectedDraft.to}
-                      onClick={() => void sendOutput(selectedOutput)}
-                    >
-                      {sendingFile === selectedOutput.fileName ? 'Sending…' : 'Send this video'}
-                    </button>
+                    <p className={`draft-hint ${selectedDraftState}`}>
+                      {selectedDraftState === 'saved'
+                        ? 'Saved. Send now or keep it for later.'
+                        : selectedDraftState === 'unsaved'
+                          ? 'Changes not saved yet — save to keep them for later.'
+                          : selectedDraftState === 'invalid'
+                            ? 'Enter a valid mobile number.'
+                            : selectedDraftState === 'empty' && selectedSavedContact
+                              ? `Saved number ${selectedSavedContact.phone}. Use "Send saved" for all, or enter a new number.`
+                              : 'Enter a number to save it or send this video now.'}
+                    </p>
+                    <div className="quick-send-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={
+                          savingFile === selectedOutput.fileName ||
+                          sendingFile === selectedOutput.fileName ||
+                          selectedDraftState === 'saved' ||
+                          selectedDraftState === 'invalid' ||
+                          !selectedDraft.to
+                        }
+                        onClick={() => void saveOutputNumber(selectedOutput)}
+                      >
+                        {savingFile === selectedOutput.fileName
+                          ? 'Saving…'
+                          : selectedDraftState === 'saved' ||
+                              (selectedDraftState === 'empty' && selectedSavedContact)
+                            ? 'Saved'
+                            : 'Save number'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        disabled={
+                          sendingFile === selectedOutput.fileName ||
+                          savingFile === selectedOutput.fileName ||
+                          !selectedDraft.to
+                        }
+                        onClick={() => void sendOutput(selectedOutput)}
+                      >
+                        {sendingFile === selectedOutput.fileName ? 'Sending…' : 'Send this video'}
+                      </button>
+                    </div>
                   </div>
                 </>
               ) : (
@@ -1087,8 +1465,8 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
                 </>
               ) : (
                 <p className="empty small">
-                  Send to contacts to start a background publish job. Progress is saved and
-                  survives reloads.
+                  Save numbers, then use "Send saved" to start a background publish job. Progress is
+                  saved and survives reloads.
                 </p>
               )}
 

@@ -5,13 +5,14 @@ import type { RenderJob, RenderMode } from '../../shared/jobs'
 import { buildIndividualProject } from '../../shared/derive-project'
 import { createSponsorSegment, getFormatMeta } from '../../shared/formats'
 import { formatClock } from '../../shared/media'
-import type {
-  ClosingSegment,
-  MediaAsset,
-  OpeningSegment,
-  Project,
-  SponsorSegment,
-  Theme,
+import {
+  getProjectRenderDimensions,
+  type ClosingSegment,
+  type MediaAsset,
+  type OpeningSegment,
+  type Project,
+  type SponsorSegment,
+  type Theme,
 } from '../../shared/project'
 import { getTotalDurationInFrames } from '../../shared/timeline'
 import { api } from '../app/api'
@@ -151,6 +152,17 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
 
   const uploadFile = async (file: File): Promise<MediaAsset> => {
     const result = await api.uploadMedia(projectId, file)
+    setProject((previous) =>
+      previous
+        ? { ...previous, media: [...previous.media, result.asset] }
+        : previous,
+    )
+    setSaveState('dirty')
+    return result.asset
+  }
+
+  const importMedia = async (url: string): Promise<MediaAsset> => {
+    const result = await api.importMediaFromUrl(projectId, url)
     setProject((previous) =>
       previous
         ? { ...previous, media: [...previous.media, result.asset] }
@@ -320,6 +332,9 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
   const previewDuration = previewProject
     ? Math.max(1, getTotalDurationInFrames(previewProject))
     : 0
+  const previewDimensions = previewProject
+    ? getProjectRenderDimensions(previewProject, sponsorPreview?.id)
+    : { width: project.width, height: project.height }
   const combinedDuration = segmentProject ? getTotalDurationInFrames(segmentProject) : 0
   const saveLabel = SAVE_LABEL[saveState]
   const previewLabel = sponsorPreview
@@ -368,6 +383,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
             )
           }
           onUploadFile={uploadFile}
+          onImportUrl={importMedia}
           uploading={uploading}
           onUploadFiles={uploadFiles}
           mediaError={mediaError}
@@ -455,6 +471,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
             project={project}
             uploading={uploading}
             onUploadFiles={uploadFiles}
+            onImportUrl={importMedia}
             error={mediaError ?? undefined}
           />
 
@@ -464,6 +481,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
             title="Common opening"
             onChange={(segment) => updateOpening(segment as OpeningSegment)}
             onUploadFile={uploadFile}
+            onImportUrl={importMedia}
           />
 
           <div className="section-heading">
@@ -521,6 +539,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
                 }
                 onChange={(segment) => updateSponsor(index, segment as SponsorSegment)}
                 onUploadFile={uploadFile}
+                onImportUrl={importMedia}
               />
             ))
           )}
@@ -531,6 +550,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
             title="Common closing"
             onChange={(segment) => updateClosing(segment as ClosingSegment)}
             onUploadFile={uploadFile}
+            onImportUrl={importMedia}
           />
         </div>
 
@@ -562,8 +582,8 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
                   component={VideoComposition}
                   inputProps={{ project: previewProject ?? project }}
                   durationInFrames={previewDuration}
-                  compositionWidth={project.width}
-                  compositionHeight={project.height}
+                  compositionWidth={previewDimensions.width}
+                  compositionHeight={previewDimensions.height}
                   fps={project.fps}
                   controls
                   loop
@@ -573,7 +593,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
               </div>
               <div className="preview-meta">
                 <span>
-                  {project.width} × {project.height}
+                  {previewDimensions.width} × {previewDimensions.height}
                 </span>
                 <span>{project.fps} fps</span>
                 <span>{formatClock(previewDuration / project.fps)}</span>

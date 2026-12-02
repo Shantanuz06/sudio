@@ -13,6 +13,7 @@ import {
 import { framesToSeconds, secondsToFrames } from '../../../shared/media'
 import { getSegmentDurationInFrames } from '../../../shared/timeline'
 import { FormField } from './FormField'
+import { MediaUrlImport } from './MediaUrlImport'
 import { OverlayEditor } from './OverlayEditor'
 
 const durationSeconds = (segment: Segment, fps: number): string =>
@@ -25,7 +26,8 @@ export const SegmentEditor: React.FC<{
   actions?: ReactNode
   onChange: (segment: Segment) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
-}> = ({ project, segment, title, actions, onChange, onUploadFile }) => {
+  onImportUrl?: (url: string) => Promise<MediaAsset>
+}> = ({ project, segment, title, actions, onChange, onUploadFile, onImportUrl }) => {
   const [busy, setBusy] = useState<'video' | 'audio' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fps = project.fps
@@ -186,6 +188,21 @@ export const SegmentEditor: React.FC<{
               </label>
             </div>
           </div>
+          {onImportUrl ? (
+            <MediaUrlImport
+              compact
+              buttonLabel="Import video"
+              onImport={onImportUrl}
+              onImported={(asset) => {
+                if (asset.kind !== 'video') {
+                  setError('Choose a video link.')
+                  return
+                }
+                setError(null)
+                applyVideo(asset)
+              }}
+            />
+          ) : null}
           <div className="field-grid">
             <FormField label="Video">
               <select value={video?.mediaId ?? ''} onChange={(event) => selectVideo(event.target.value)}>

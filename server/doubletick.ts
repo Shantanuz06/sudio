@@ -84,15 +84,37 @@ export const sendTemplate = async (params: {
     },
   }
 
-  const response = await client().outgoingMessagesWhatsappTemplate({
-    messages: [
-      {
-        ...(from ? { from } : {}),
-        to: params.to,
-        content,
-      },
-    ],
-  })
+  let response: Awaited<
+    ReturnType<ReturnType<typeof client>['outgoingMessagesWhatsappTemplate']>
+  >
+  try {
+    response = await client().outgoingMessagesWhatsappTemplate({
+      messages: [
+        {
+          ...(from ? { from } : {}),
+          to: params.to,
+          content,
+        },
+      ],
+    })
+  } catch (error) {
+    const record =
+      error && typeof error === 'object'
+        ? (error as { data?: unknown; message?: unknown })
+        : undefined
+    const data =
+      record?.data && typeof record.data === 'object'
+        ? (record.data as Record<string, unknown>)
+        : undefined
+    const detail =
+      (typeof data?.message === 'string' && data.message.trim()) ||
+      (typeof data?.error === 'string' && data.error.trim()) ||
+      (typeof record?.message === 'string' && record.message.trim())
+    return {
+      status: 'FAILED',
+      error: detail || 'DoubleTick request failed.',
+    }
+  }
 
   const result = pickResult(response.data)
   const status = typeof result.status === 'string' ? result.status : 'UNKNOWN'

@@ -10,7 +10,13 @@ import {
 } from '../shared/deepdaan'
 import { hydrateProjectForRender } from '../shared/media'
 import type { RenderJob, RenderMode, RenderOutput } from '../shared/jobs'
-import { createId, nowIso, validateProject, type Project } from '../shared/project'
+import {
+  createId,
+  getProjectRenderDimensions,
+  nowIso,
+  validateProject,
+  type Project,
+} from '../shared/project'
 import { PUBLIC_BASE_URL, REMOTION_ENTRY, RENDER_DIR } from './paths'
 import { saveJob } from './store'
 import { tryEnsureThumbnail } from './thumbnails'
@@ -59,7 +65,15 @@ async function renderProjectToFile(
   onProgress: (progress: number) => void,
   sponsorId?: string,
 ): Promise<void> {
-  const inputProps = sponsorId ? { project, sponsorId } : { project }
+  const dimensions = getProjectRenderDimensions(project, sponsorId)
+  const renderProject: Project = {
+    ...project,
+    width: dimensions.width,
+    height: dimensions.height,
+  }
+  const inputProps = sponsorId
+    ? { project: renderProject, sponsorId }
+    : { project: renderProject }
   const composition = await selectComposition({
     serveUrl,
     id: 'ProjectVideo',
@@ -217,6 +231,7 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
           hydrated,
           path.join(outputDir, fileName),
           (progress) => reportProgress((index + progress) / sponsorCount),
+          sponsor.id,
         )
         const finishedAt = nowIso()
         outputs.push({

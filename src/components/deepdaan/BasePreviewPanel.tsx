@@ -5,7 +5,12 @@ import type { PlayerRef } from '@remotion/player'
 import { DeepdaanBasePreview } from '../../engine/deepdaan/DeepdaanBasePreview'
 import { TimeDisplay } from '../editor/TimeDisplay'
 import { BaseTimeline } from './BaseTimeline'
-import { getMediaMaxFrames, getMediaById, type DeepdaanProject } from '../../../shared/project'
+import {
+  getMediaMaxFrames,
+  getMediaById,
+  getProjectRenderDimensions,
+  type DeepdaanProject,
+} from '../../../shared/project'
 
 export const BasePreviewPanel: React.FC<{
   project: DeepdaanProject
@@ -28,6 +33,7 @@ export const BasePreviewPanel: React.FC<{
   const baseMax = getMediaMaxFrames(base, project.fps)
   const fallbackFrames = Math.round((base?.durationInSeconds ?? 30) * project.fps)
   const durationInFrames = Math.max(1, baseMax ?? fallbackFrames)
+  const baseDimensions = getProjectRenderDimensions(project)
 
   const latestFrameRef = useRef(playheadFrame)
 
@@ -58,8 +64,8 @@ export const BasePreviewPanel: React.FC<{
           component={DeepdaanBasePreview}
           inputProps={{ project }}
           durationInFrames={durationInFrames}
-          compositionWidth={project.width}
-          compositionHeight={project.height}
+          compositionWidth={baseDimensions.width}
+          compositionHeight={baseDimensions.height}
           fps={project.fps}
           controls
           loop

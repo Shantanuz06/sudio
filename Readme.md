@@ -23,8 +23,9 @@ The editor previews the exact same composition in the browser through `@remotion
 - Live preview of the combined video or a single sponsor video.
 - Combined and individual renders for event videos; individual-only renders for Deepdaan.
 - Project persistence in a local JSON store.
-- Publisher page with an Explorer-style **Content** list or **Grid** of rendered videos,
-  including thumbnails, duration, file size and send status.
+- Publisher page with a **Content** list of rendered videos, including thumbnails, duration,
+  file size, send status and a **Compress videos** action that replaces large renders with
+  WhatsApp-sized versions.
 - Per-project contact list with manual entry and Excel/CSV import matched to sponsor/video
   names, plus background publish jobs with live progress, retries and cancel.
 
@@ -63,7 +64,8 @@ uploaded media and rendered output without extra configuration.
 ### Event videos
 
 1. Create a project on the dashboard and pick an event format.
-2. Upload opening, closing, sponsor and audio media in the editor's media library.
+2. Upload opening, closing, sponsor and audio media in the editor's media library, or import a
+   video from a YouTube/Shorts or direct video URL.
 3. Edit the common opening, the sponsor template and the common closing. Sponsor segments
    can each use their own media, trim range, message and overlays.
 4. Preview the combined video or switch the preview to an individual sponsor.
@@ -88,14 +90,23 @@ uploaded media and rendered output without extra configuration.
 ### Publishing
 
 1. Open **Publisher** from a project.
-2. Pick a completed render and switch between the **Content** list and **Grid** views.
-3. Enter a mobile number inline and use **Save & send all**, or download the Excel template
-   (video/sponsor names are pre-filled), fill in the phone numbers, and import it. The `name`
-   column is matched to the rendered video/sponsor name.
-4. Review the import preview, then start a background publish job. Progress is polled in the
-   page, and the job can be cancelled or its failed sends retried.
-5. The template name, language and default body are saved per project under **Publish settings**;
+2. Pick a completed render from the list. Use **Compress videos** to replace large renders with
+   WhatsApp-sized versions under 16 MB; sends do this automatically.
+3. Enter a mobile number inline. Valid numbers save automatically and update the saved/matched
+   counts; **Send** sends that video immediately and also saves the number first.
+4. Use **Save numbers** to save any remaining unsaved numbers immediately, then **Send saved**
+   when ready. You can also download the Excel template (video/sponsor names are pre-filled), fill in the phone
+   numbers, and import it. The `name` column is matched to the rendered video/sponsor name.
+5. Review the import preview, then **Send saved** starts a background publish job for the saved
+   numbers matched to this render. Progress is polled in the page, and the job can be cancelled
+   or its failed sends retried.
+6. The template name, language and default body are saved per project under **Publish settings**;
    the sender number and API key come from `.env`.
+7. **Compress videos** or a send replaces the original render with a WhatsApp-sized file. Files
+   already within `WHATSAPP_MAX_BYTES` (16 MB by default) are left unchanged; larger files are
+   re-encoded to H.264/AAC with lower bitrate and resolution until they fit, and the original
+   large file is removed. The Publisher list shows the new size and a download link, and the same
+   compressed file is uploaded to WhatsApp.
 
 ## Rendering
 
@@ -111,11 +122,16 @@ renders/<projectId>/<jobId>/sponsor-1-<sponsor-name>.mp4
 renders/<projectId>/<jobId>/<sponsor-name>.mp4
 ```
 
-Default output is H.264 MP4 with AAC audio at 1920x1080, 30 fps.
+Output is H.264 MP4 with AAC audio at 30 fps. The canvas uses the uploaded source
+video's native width and height, so portrait videos stay portrait and landscape videos
+stay landscape without upscaling or cropping to a fixed 16:9 frame. If no source video is
+available, the project's saved dimensions are used (1920x1080 by default).
 
-- Event individual videos: common opening + that sponsor segment + common closing.
-- Deepdaan videos: shared head + that sponsor's footage/cards + shared tail. Draft
-  sponsors are skipped, and combined mode is rejected.
+- Event individual videos: common opening + that sponsor segment + common closing. The
+  sponsor's source video defines the canvas, falling back to the opening or closing video.
+- Event combined video: the first source video in timeline order defines the canvas.
+- Deepdaan videos: shared head + that sponsor's footage/cards + shared tail. The base video
+  defines the canvas. Draft sponsors are skipped, and combined mode is rejected.
 
 ## Storage
 
@@ -161,6 +177,7 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git; 
 | `PUT` | `/api/projects/:id` | Save a project (`{ project }` or the project itself) |
 | `DELETE` | `/api/projects/:id` | Delete a project and its files |
 | `POST` | `/api/projects/:id/media` | Upload media as multipart field `file` |
+| `POST` | `/api/projects/:id/media/import` | Import a video from a URL (`{ url }`) |
 | `POST` | `/api/projects/:id/render` | Start a render (`{ mode: "combined" \| "individual" }`); Deepdaan accepts `individual` only |
 | `GET` | `/api/projects/:id/renders` | List render jobs for a project |
 | `GET` | `/api/projects/:id/publishes` | List publish records for a project |
@@ -190,6 +207,11 @@ Publish job statuses: `queued`, `running`, `completed`, `failed`, `cancelled`; i
 Uploads accept MP4, MOV, WebM, MP3, WAV, M4A, PNG, JPEG, WebP and GIF files. Media
 metadata (duration, dimensions and audio-track presence) is read on the server with
 `mediabunny`.
+
+Video URLs are imported with the bundled `yt-dlp` binary (`youtube-dl-exec`). YouTube,
+Shorts and direct video links are supported, with a 1 GB download cap. The server prefers
+H.264 MP4, merges audio and video into one file, and removes temporary download files.
+Private, age-restricted or region-blocked videos may fail without authentication.
 
 ## Project structure
 
