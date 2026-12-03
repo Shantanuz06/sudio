@@ -1,3 +1,4 @@
+import './remotion-compat'
 import fs from 'node:fs'
 import path from 'node:path'
 import { bundle } from '@remotion/bundler'

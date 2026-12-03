@@ -43,7 +43,7 @@ COPY shared ./shared
 COPY src ./src
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.server.json ./
 
-RUN mkdir -p data uploads renders node_modules/.remotion \
+RUN mkdir -p data uploads renders .tmp node_modules/.remotion \
   && chown -R node:node /app
 
 USER node
