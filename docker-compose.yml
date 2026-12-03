@@ -1,0 +1,35 @@
+services:
+  sudio:
+    build: .
+    image: sudio:latest
+    container_name: sudio
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      PUBLIC_BASE_URL: http://127.0.0.1:3001
+      FFMPEG_PATH: /usr/bin/ffmpeg
+    ports:
+      - "5858:3001"
+    volumes:
+      - /opt/sudio/data:/app/data
+      - /opt/sudio/uploads:/app/uploads
+      - /opt/sudio/renders:/app/renders
+      - sudio-remotion-cache:/app/node_modules/.remotion
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  sudio-remotion-cache:

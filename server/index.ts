@@ -1,7 +1,9 @@
 import './env'
+import fs from 'node:fs'
+import path from 'node:path'
 import cors from 'cors'
 import express, { type ErrorRequestHandler } from 'express'
-import { PORT, RENDER_DIR, UPLOAD_DIR, ensureRuntimeDirs } from './paths'
+import { PORT, RENDER_DIR, ROOT_DIR, UPLOAD_DIR, ensureRuntimeDirs } from './paths'
 import projectsRouter from './routes/projects'
 import rendersRouter from './routes/renders'
 import publishesRouter from './routes/publishes'
@@ -54,6 +56,29 @@ app.use('/api/renders', rendersRouter)
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found.' })
 })
+
+const distDir = path.join(ROOT_DIR, 'dist')
+if (process.env.NODE_ENV === 'production' && fs.existsSync(distDir)) {
+  app.use(express.static(distDir))
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      next()
+      return
+    }
+    if (
+      req.path === '/api' ||
+      req.path.startsWith('/api/') ||
+      req.path === '/uploads' ||
+      req.path.startsWith('/uploads/') ||
+      req.path === '/renders' ||
+      req.path.startsWith('/renders/')
+    ) {
+      next()
+      return
+    }
+    res.sendFile(path.join(distDir, 'index.html'))
+  })
+}
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   const message = error instanceof Error ? error.message : 'Unexpected server error.'
