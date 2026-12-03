@@ -35,10 +35,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
-COPY .api ./.api
-RUN npm ci --omit=dev \
-  && npm cache clean --force
-
+COPY --from=build /app/.api ./.api
+COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY shared ./shared
