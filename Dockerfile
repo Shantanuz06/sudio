@@ -1,5 +1,8 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 \
+  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 COPY .api ./.api
 RUN npm ci
@@ -28,6 +31,7 @@ RUN apt-get update \
     libxfixes3 \
     libxkbcommon-dev \
     libxrandr2 \
+    python3 \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
