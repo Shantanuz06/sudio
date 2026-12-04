@@ -1,26 +1,87 @@
 import './remotion-compat'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { bundle } from '@remotion/bundler'
-import { ensureBrowser, renderMedia, selectComposition } from '@remotion/renderer'
-import { buildIndividualProject } from '../shared/derive-project'
 import {
-  getDeepdaanSponsors,
-  sanitizeFileName,
-  validateDeepdaanProject,
-} from '../shared/deepdaan'
+  ensureBrowser,
+  renderMedia,
+  selectComposition,
+  type Bitrate,
+  type X264Preset,
+} from '@remotion/renderer'
+import { getDeepdaanSponsors, validateDeepdaanProject } from '../shared/deepdaan'
+import { buildIndividualProject } from '../shared/derive-project'
 import { hydrateProjectForRender } from '../shared/media'
-import type { RenderJob, RenderMode, RenderOutput } from '../shared/jobs'
+import type {
+  DeepdaanProject,
+  DeepdaanSponsor,
+  Project,
+} from '../shared/project'
 import {
   createId,
+  getMediaById,
   getProjectRenderDimensions,
   nowIso,
   validateProject,
-  type Project,
 } from '../shared/project'
-import { PUBLIC_BASE_URL, REMOTION_ENTRY, RENDER_DIR } from './paths'
+import type { RenderJob, RenderMode, RenderOutput } from '../shared/jobs'
+import { PUBLIC_BASE_URL, REMOTION_ENTRY, RENDER_DIR, ROOT_DIR } from './paths'
 import { saveJob } from './store'
 import { tryEnsureThumbnail } from './thumbnails'
+import { resolveFfmpegPath } from './whatsapp-media'
+
+const execFileAsync = promisify(execFile)
+
+const X264_PRESETS: readonly X264Preset[] = [
+  'ultrafast',
+  'superfast',
+  'veryfast',
+  'faster',
+  'fast',
+  'medium',
+  'slow',
+  'slower',
+  'veryslow',
+  'placebo',
+]
+
+interface RenderOptions {
+  concurrency: number
+  x264Preset: X264Preset
+  crf: number
+  audioBitrate: Bitrate
+  jpegQuality: number
+  offthreadVideoThreads: number
+}
+
+interface FrameSpan {
+  startFrame: number
+  endFrame: number
+}
+
+interface DeepdaanSegmentPlan {
+  sponsor: DeepdaanSponsor
+  index: number
+  fileName: string
+  headFrames: number
+  middleFrames: number
+  tailFrames: number
+}
+
+interface AudioVariant {
+  plan: DeepdaanSegmentPlan
+  headPath: string
+  tailPath: string
+}
+
+interface RenderProjectOptions {
+  sponsorId?: string
+  frameRange?: [number, number] | null
+  audioCodec?: 'aac' | 'pcm-16'
+}
 
 export class RenderBusyError extends Error {
   constructor() {
@@ -37,6 +98,52 @@ export const getActiveJobId = (): string | null => activeJobId
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function parsePositiveInt(value: string | undefined): number | null {
+  if (!value) {
+    return null
+  }
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null
+}
+
+function parseFiniteNumber(value: string | undefined): number | null {
+  if (!value) {
+    return null
+  }
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function getRenderOptions(): RenderOptions {
+  const cpus = os.cpus().length || 1
+  const concurrency =
+    parsePositiveInt(process.env.RENDER_CONCURRENCY) ??
+    Math.max(1, Math.min(8, Math.floor(cpus / 2)))
+  const presetValue = process.env.RENDER_X264_PRESET ?? 'veryfast'
+  const x264Preset = X264_PRESETS.includes(presetValue as X264Preset)
+    ? (presetValue as X264Preset)
+    : 'veryfast'
+  const crfValue = parseFiniteNumber(process.env.RENDER_CRF) ?? 20
+  const crf = Math.min(51, Math.max(0, Math.round(crfValue)))
+  const audioBitrateValue = process.env.RENDER_AUDIO_BITRATE ?? '192k'
+  const audioBitrate = (/^\d+[kKmM]$/.test(audioBitrateValue)
+    ? audioBitrateValue
+    : '192k') as Bitrate
+  const jpegQualityValue = parseFiniteNumber(process.env.RENDER_JPEG_QUALITY) ?? 90
+  const jpegQuality = Math.min(100, Math.max(1, Math.round(jpegQualityValue)))
+  const offthreadVideoThreads =
+    parsePositiveInt(process.env.RENDER_OFFTHREAD_VIDEO_THREADS) ?? 4
+
+  return {
+    concurrency,
+    x264Preset,
+    crf,
+    audioBitrate,
+    jpegQuality,
+    offthreadVideoThreads,
+  }
 }
 
 async function getServeUrl(): Promise<string> {
@@ -59,13 +166,256 @@ async function ensureBrowserReady(): Promise<void> {
   await browserPromise
 }
 
+function localMediaPath(project: Project, mediaId: string | undefined): string | null {
+  const media = getMediaById(project, mediaId)
+  if (!media || !media.url.startsWith('/')) {
+    return null
+  }
+  const relative = media.url.replace(/^\/+/, '')
+  if (!relative.startsWith('uploads/')) {
+    return null
+  }
+  const uploadsRoot = path.resolve(ROOT_DIR, 'uploads')
+  const absolute = path.resolve(ROOT_DIR, relative)
+  if (absolute !== uploadsRoot && !absolute.startsWith(`${uploadsRoot}${path.sep}`)) {
+    return null
+  }
+  return fs.existsSync(absolute) ? absolute : null
+}
+
+function buildDeepdaanPlans(project: DeepdaanProject): DeepdaanSegmentPlan[] {
+  const sponsors = getDeepdaanSponsors(project)
+  const headFrames = Math.max(
+    1,
+    Math.round(project.deepdaan.head.endFrame - project.deepdaan.head.startFrame),
+  )
+  const tailFrames = Math.max(
+    1,
+    Math.round(project.deepdaan.tail.endFrame - project.deepdaan.tail.startFrame),
+  )
+  return sponsors.map((sponsor, index) => {
+    const middleFrames = Math.max(
+      1,
+      Math.round(sponsor.segment.endFrame - sponsor.segment.startFrame),
+    )
+    return {
+      sponsor,
+      index,
+      fileName: `${index + 1}.mp4`,
+      headFrames,
+      middleFrames,
+      tailFrames,
+    }
+  })
+}
+
+function isBaseAudioMuted(project: DeepdaanProject, sponsor: DeepdaanSponsor): boolean {
+  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  return sponsor.muteBaseAudio === true || base?.hasAudio === false
+}
+
+function canUseFfmpegDeepdaan(
+  project: DeepdaanProject,
+  plans: DeepdaanSegmentPlan[],
+): boolean {
+  if (plans.length === 0) {
+    return false
+  }
+  const config = project.deepdaan
+  if (getMediaById(project, config.logoMediaId)) {
+    return false
+  }
+  if (getMediaById(project, config.backgroundMusic.mediaId)) {
+    return false
+  }
+  if (getMediaById(project, config.voice.mediaId)) {
+    return false
+  }
+
+  const base = getMediaById(project, config.baseVideoMediaId)
+  if (!base || base.kind !== 'video' || base.hasAudio === undefined) {
+    return false
+  }
+  if (!localMediaPath(project, base.id)) {
+    return false
+  }
+
+  const includeAudio = base.hasAudio && !isBaseAudioMuted(project, plans[0].sponsor)
+  for (const plan of plans) {
+    if ((base.hasAudio && !isBaseAudioMuted(project, plan.sponsor)) !== includeAudio) {
+      return false
+    }
+    if (!plan.sponsor.plain && plan.sponsor.photoHolds.length > 0) {
+      return false
+    }
+    if (getMediaById(project, plan.sponsor.audio?.mediaId)) {
+      return false
+    }
+  }
+
+  return true
+}
+
+function canUseRemotionSegments(
+  project: DeepdaanProject,
+  plans: DeepdaanSegmentPlan[],
+): boolean {
+  if (plans.length === 0) {
+    return false
+  }
+  const config = project.deepdaan
+  if (getMediaById(project, config.backgroundMusic.mediaId)) {
+    return false
+  }
+  if (getMediaById(project, config.voice.mediaId)) {
+    return false
+  }
+  return !plans.some((plan) =>
+    Boolean(getMediaById(project, plan.sponsor.audio?.mediaId)),
+  )
+}
+
+function concatPath(filePath: string): string {
+  return filePath.replace(/\\/g, '/').replace(/'/g, "'\\''")
+}
+
+function writeConcatFile(listPath: string, files: string[]): void {
+  fs.writeFileSync(
+    listPath,
+    files.map((file) => `file '${concatPath(file)}'`).join('\n'),
+    'utf8',
+  )
+}
+
+async function execFfmpeg(args: string[]): Promise<void> {
+  await execFileAsync(resolveFfmpegPath(), args, { maxBuffer: 8 * 1024 * 1024 })
+}
+
+async function isHdrSource(sourcePath: string): Promise<boolean> {
+  let output: string
+  try {
+    const result = await execFileAsync(
+      resolveFfmpegPath(),
+      ['-hide_banner', '-i', sourcePath],
+      { maxBuffer: 8 * 1024 * 1024 },
+    )
+    output = `${result.stdout}\n${result.stderr}`
+  } catch (error) {
+    output = (error as { stderr?: string }).stderr ?? ''
+  }
+  return /arib-std-b67|smpte2084|bt2020/i.test(output)
+}
+
+async function renderFfmpegSegment(
+  sourcePath: string,
+  outputPath: string,
+  span: FrameSpan,
+  fps: number,
+  includeAudio: boolean,
+  tonemap: boolean,
+  options: RenderOptions,
+): Promise<void> {
+  const startFrame = Math.max(0, Math.round(span.startFrame))
+  const endFrame = Math.max(startFrame + 1, Math.round(span.endFrame))
+  const frameCount = endFrame - startFrame
+  const startSeconds = startFrame / fps
+  const duration = frameCount / fps
+  const videoFilter = tonemap
+    ? 'zscale=t=linear:npl=100,format=gbrpf32le,' +
+      'zscale=p=bt709,tonemap=tonemap=hable:desat=0,' +
+      'zscale=t=bt709:m=bt709:r=tv,format=yuv420p,' +
+      'scale=trunc(iw/2)*2:trunc(ih/2)*2'
+    : 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
+
+  await execFfmpeg([
+    '-nostdin',
+    '-nostats',
+    '-loglevel',
+    'error',
+    '-y',
+    '-ss',
+    startSeconds.toFixed(6),
+    '-i',
+    sourcePath,
+    '-t',
+    duration.toFixed(6),
+    '-vf',
+    videoFilter,
+    '-r',
+    String(fps),
+    '-frames:v',
+    String(frameCount),
+    ...(includeAudio
+      ? ['-af', 'apad', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
+      : ['-an']),
+    '-c:v',
+    'libx264',
+    '-preset',
+    options.x264Preset,
+    '-crf',
+    String(options.crf),
+    '-pix_fmt',
+    'yuv420p',
+    '-movflags',
+    '+faststart',
+    outputPath,
+  ])
+}
+
+async function concatToFile(listPath: string, outputPath: string): Promise<void> {
+  await execFfmpeg([
+    '-nostdin',
+    '-nostats',
+    '-loglevel',
+    'error',
+    '-y',
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    listPath,
+    '-c',
+    'copy',
+    '-movflags',
+    '+faststart',
+    outputPath,
+  ])
+}
+
+async function finalizeFfmpegOutput(
+  inputPath: string,
+  outputPath: string,
+  includeAudio: boolean,
+  options: RenderOptions,
+): Promise<void> {
+  await execFfmpeg([
+    '-nostdin',
+    '-nostats',
+    '-loglevel',
+    'error',
+    '-y',
+    '-i',
+    inputPath,
+    '-c:v',
+    'copy',
+    ...(includeAudio
+      ? ['-c:a', 'aac', '-b:a', options.audioBitrate]
+      : ['-an']),
+    '-movflags',
+    '+faststart',
+    outputPath,
+  ])
+}
+
 async function renderProjectToFile(
   serveUrl: string,
   project: Project,
   outputLocation: string,
   onProgress: (progress: number) => void,
-  sponsorId?: string,
+  options: RenderProjectOptions = {},
 ): Promise<void> {
+  const { sponsorId, frameRange = null, audioCodec = 'aac' } = options
   const dimensions = getProjectRenderDimensions(project, sponsorId)
   const renderProject: Project = {
     ...project,
@@ -80,6 +430,7 @@ async function renderProjectToFile(
     id: 'ProjectVideo',
     inputProps,
   })
+  const renderOptions = getRenderOptions()
 
   await renderMedia({
     composition,
@@ -87,8 +438,334 @@ async function renderProjectToFile(
     inputProps,
     codec: 'h264',
     outputLocation,
+    frameRange,
+    audioCodec,
+    ...(audioCodec === 'aac' ? { audioBitrate: renderOptions.audioBitrate } : {}),
+    x264Preset: renderOptions.x264Preset,
+    crf: renderOptions.crf,
+    jpegQuality: renderOptions.jpegQuality,
+    concurrency: renderOptions.concurrency,
+    offthreadVideoThreads: renderOptions.offthreadVideoThreads,
+    imageFormat: 'jpeg',
+    pixelFormat: 'yuv420p',
+    colorSpace: 'bt709',
     onProgress: ({ progress }) => onProgress(progress),
   })
+}
+
+async function renderDeepdaanWithFfmpeg(
+  project: DeepdaanProject,
+  plans: DeepdaanSegmentPlan[],
+  outputDir: string,
+  job: RenderJob,
+  reportProgress: (progress: number) => void,
+  writeProgress: (force?: boolean) => void,
+): Promise<RenderOutput[]> {
+  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const basePath = base ? localMediaPath(project, base.id) : null
+  if (!base || !basePath) {
+    throw new Error('The base video is not available locally.')
+  }
+
+  const includeAudio = base.hasAudio === true && !isBaseAudioMuted(project, plans[0].sponsor)
+  const tonemap = await isHdrSource(basePath)
+  const options = getRenderOptions()
+  const segmentDir = path.join(outputDir, '.segments')
+  fs.mkdirSync(segmentDir, { recursive: true })
+
+  const headPath = path.join(segmentDir, 'head.mov')
+  const tailPath = path.join(segmentDir, 'tail.mov')
+
+  try {
+    await renderFfmpegSegment(
+      basePath,
+      headPath,
+      project.deepdaan.head,
+      project.fps,
+      includeAudio,
+      tonemap,
+      options,
+    )
+    reportProgress(0.06)
+    await renderFfmpegSegment(
+      basePath,
+      tailPath,
+      project.deepdaan.tail,
+      project.fps,
+      includeAudio,
+      tonemap,
+      options,
+    )
+    reportProgress(0.12)
+
+    const outputs: RenderOutput[] = []
+    for (let index = 0; index < plans.length; index += 1) {
+      const plan = plans[index]
+      const startedAt = nowIso()
+      const middlePath = path.join(segmentDir, `middle-${index + 1}.mov`)
+      const listPath = path.join(segmentDir, `list-${index + 1}.txt`)
+      const joinedPath = path.join(segmentDir, `joined-${index + 1}.mov`)
+      const outputPath = path.join(outputDir, plan.fileName)
+
+      await renderFfmpegSegment(
+        basePath,
+        middlePath,
+        plan.sponsor.segment,
+        project.fps,
+        includeAudio,
+        tonemap,
+        options,
+      )
+      writeConcatFile(listPath, [headPath, middlePath, tailPath])
+      await concatToFile(listPath, joinedPath)
+      await finalizeFfmpegOutput(joinedPath, outputPath, includeAudio, options)
+
+      const finishedAt = nowIso()
+      outputs.push({
+        label: plan.sponsor.name.trim() || `Sponsor ${plan.index + 1}`,
+        fileName: plan.fileName,
+        url: `/renders/${project.id}/${job.id}/${plan.fileName}`,
+        sponsorId: plan.sponsor.id,
+        startedAt,
+        finishedAt,
+      })
+      job.outputs = [...outputs]
+      reportProgress(0.12 + ((index + 1) / plans.length) * 0.88)
+      writeProgress(true)
+    }
+
+    return outputs
+  } finally {
+    fs.rmSync(segmentDir, { recursive: true, force: true })
+  }
+}
+
+async function renderDeepdaanWithSegments(
+  serveUrl: string,
+  project: DeepdaanProject,
+  plans: DeepdaanSegmentPlan[],
+  hydrated: Project,
+  outputDir: string,
+  job: RenderJob,
+  reportProgress: (progress: number) => void,
+  writeProgress: (force?: boolean) => void,
+): Promise<RenderOutput[]> {
+  const segmentDir = path.join(outputDir, '.segments')
+  fs.mkdirSync(segmentDir, { recursive: true })
+  const variants = new Map<boolean, AudioVariant>()
+  const options = getRenderOptions()
+  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+
+  for (const plan of plans) {
+    const muted = isBaseAudioMuted(project, plan.sponsor)
+    if (!variants.has(muted)) {
+      variants.set(muted, {
+        plan,
+        headPath: path.join(segmentDir, `head-${muted ? 'muted' : 'audio'}.mov`),
+        tailPath: path.join(segmentDir, `tail-${muted ? 'muted' : 'audio'}.mov`),
+      })
+    }
+  }
+
+  try {
+    const headTailCount = variants.size * 2
+    let headTailDone = 0
+
+    for (const variant of variants.values()) {
+      const { plan } = variant
+      await renderProjectToFile(
+        serveUrl,
+        hydrated,
+        variant.headPath,
+        (progress) =>
+          reportProgress(((headTailDone + progress) / headTailCount) * 0.18),
+        {
+          sponsorId: plan.sponsor.id,
+          frameRange: [0, plan.headFrames - 1],
+          audioCodec: 'pcm-16',
+        },
+      )
+      headTailDone += 1
+
+      const tailStart = plan.headFrames + plan.middleFrames
+      await renderProjectToFile(
+        serveUrl,
+        hydrated,
+        variant.tailPath,
+        (progress) =>
+          reportProgress(((headTailDone + progress) / headTailCount) * 0.18),
+        {
+          sponsorId: plan.sponsor.id,
+          frameRange: [tailStart, tailStart + plan.tailFrames - 1],
+          audioCodec: 'pcm-16',
+        },
+      )
+      headTailDone += 1
+    }
+
+    const middlePaths: string[] = []
+    const startedAtList: string[] = []
+
+    for (let index = 0; index < plans.length; index += 1) {
+      const plan = plans[index]
+      const middlePath = path.join(segmentDir, `middle-${index + 1}.mov`)
+      middlePaths.push(middlePath)
+      startedAtList.push(nowIso())
+      await renderProjectToFile(
+        serveUrl,
+        hydrated,
+        middlePath,
+        (progress) =>
+          reportProgress(0.18 + ((index + progress) / plans.length) * 0.77),
+        {
+          sponsorId: plan.sponsor.id,
+          frameRange: [plan.headFrames, plan.headFrames + plan.middleFrames - 1],
+          audioCodec: 'pcm-16',
+        },
+      )
+    }
+
+    const outputs: RenderOutput[] = []
+    for (let index = 0; index < plans.length; index += 1) {
+      const plan = plans[index]
+      const variant = variants.get(isBaseAudioMuted(project, plan.sponsor))
+      if (!variant) {
+        throw new Error('Missing audio variant for the sponsor segment.')
+      }
+      const listPath = path.join(segmentDir, `list-${index + 1}.txt`)
+      const joinedPath = path.join(segmentDir, `joined-${index + 1}.mov`)
+      const outputPath = path.join(outputDir, plan.fileName)
+      writeConcatFile(listPath, [
+        variant.headPath,
+        middlePaths[index],
+        variant.tailPath,
+      ])
+      await concatToFile(listPath, joinedPath)
+      const includeAudio =
+        base?.hasAudio === true && !isBaseAudioMuted(project, plan.sponsor)
+      await finalizeFfmpegOutput(joinedPath, outputPath, includeAudio, options)
+
+      const finishedAt = nowIso()
+      outputs.push({
+        label: plan.sponsor.name.trim() || `Sponsor ${plan.index + 1}`,
+        fileName: plan.fileName,
+        url: `/renders/${project.id}/${job.id}/${plan.fileName}`,
+        sponsorId: plan.sponsor.id,
+        startedAt: startedAtList[index],
+        finishedAt,
+      })
+      job.outputs = [...outputs]
+      reportProgress(0.95 + ((index + 1) / plans.length) * 0.05)
+      writeProgress(true)
+    }
+
+    return outputs
+  } finally {
+    fs.rmSync(segmentDir, { recursive: true, force: true })
+  }
+}
+
+async function renderDeepdaanFull(
+  serveUrl: string,
+  hydrated: Project,
+  project: DeepdaanProject,
+  plans: DeepdaanSegmentPlan[],
+  outputDir: string,
+  job: RenderJob,
+  reportProgress: (progress: number) => void,
+  writeProgress: (force?: boolean) => void,
+): Promise<RenderOutput[]> {
+  const outputs: RenderOutput[] = []
+
+  for (let index = 0; index < plans.length; index += 1) {
+    const plan = plans[index]
+    const startedAt = nowIso()
+    await renderProjectToFile(
+      serveUrl,
+      hydrated,
+      path.join(outputDir, plan.fileName),
+      (progress) => reportProgress((index + progress) / plans.length),
+      { sponsorId: plan.sponsor.id },
+    )
+    const finishedAt = nowIso()
+    outputs.push({
+      label: plan.sponsor.name.trim() || `Sponsor ${plan.index + 1}`,
+      fileName: plan.fileName,
+      url: `/renders/${project.id}/${job.id}/${plan.fileName}`,
+      sponsorId: plan.sponsor.id,
+      startedAt,
+      finishedAt,
+    })
+    job.outputs = [...outputs]
+    reportProgress((index + 1) / plans.length)
+    writeProgress(true)
+  }
+
+  return outputs
+}
+
+async function renderDeepdaanJob(
+  serveUrl: string,
+  project: DeepdaanProject,
+  outputDir: string,
+  job: RenderJob,
+  reportProgress: (progress: number) => void,
+  writeProgress: (force?: boolean) => void,
+): Promise<RenderOutput[]> {
+  const plans = buildDeepdaanPlans(project)
+  const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
+
+  const resetAfterFastPathFailure = (error: unknown): void => {
+    console.warn(`Fast render failed; falling back to full render: ${errorMessage(error)}`)
+    fs.rmSync(outputDir, { recursive: true, force: true })
+    fs.mkdirSync(outputDir, { recursive: true })
+    job.outputs = []
+    job.progress = 0
+    writeProgress(true)
+  }
+
+  if (canUseFfmpegDeepdaan(project, plans)) {
+    try {
+      return await renderDeepdaanWithFfmpeg(
+        project,
+        plans,
+        outputDir,
+        job,
+        reportProgress,
+        writeProgress,
+      )
+    } catch (error) {
+      resetAfterFastPathFailure(error)
+    }
+  }
+
+  if (canUseRemotionSegments(project, plans)) {
+    try {
+      return await renderDeepdaanWithSegments(
+        serveUrl,
+        project,
+        plans,
+        hydrated,
+        outputDir,
+        job,
+        reportProgress,
+        writeProgress,
+      )
+    } catch (error) {
+      resetAfterFastPathFailure(error)
+    }
+  }
+
+  return renderDeepdaanFull(
+    serveUrl,
+    hydrated,
+    project,
+    plans,
+    outputDir,
+    job,
+    reportProgress,
+    writeProgress,
+  )
 }
 
 export function startRenderJob(project: Project, mode: RenderMode): RenderJob {
@@ -164,40 +841,17 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
     const outputDir = path.join(RENDER_DIR, project.id, job.id)
     fs.mkdirSync(outputDir, { recursive: true })
 
-    const outputs: RenderOutput[] = []
-
     if (project.kind === 'deepdaan') {
-      const sponsors = getDeepdaanSponsors(project)
-      const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
-      const usedNames = new Map<string, number>()
-      for (let index = 0; index < sponsors.length; index += 1) {
-        const sponsor = sponsors[index]
-        const baseName = sanitizeFileName(sponsor.name) || `sponsor-${index + 1}`
-        const count = (usedNames.get(baseName) ?? 0) + 1
-        usedNames.set(baseName, count)
-        const fileName = `${baseName}${count > 1 ? `-${count}` : ''}.mp4`
-        const startedAt = nowIso()
-        await renderProjectToFile(
-          serveUrl,
-          hydrated,
-          path.join(outputDir, fileName),
-          (progress) => reportProgress((index + progress) / sponsors.length),
-          sponsor.id,
-        )
-        const finishedAt = nowIso()
-        outputs.push({
-          label: sponsor.name || `Sponsor ${index + 1}`,
-          fileName,
-          url: `/renders/${project.id}/${job.id}/${fileName}`,
-          sponsorId: sponsor.id,
-          startedAt,
-          finishedAt,
-        })
-        job.outputs = [...outputs]
-        reportProgress((index + 1) / sponsors.length)
-        writeProgress(true)
-      }
+      job.outputs = await renderDeepdaanJob(
+        serveUrl,
+        project,
+        outputDir,
+        job,
+        reportProgress,
+        writeProgress,
+      )
       job.progress = 1
+      writeProgress(true)
     } else if (job.mode === 'combined') {
       const fileName = 'combined.mp4'
       const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
@@ -209,34 +863,38 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
         reportProgress,
       )
       const finishedAt = nowIso()
-      outputs.push({
-        label: 'Combined video',
-        fileName,
-        url: `/renders/${project.id}/${job.id}/${fileName}`,
-        startedAt,
-        finishedAt,
-      })
-      job.outputs = outputs
+      job.outputs = [
+        {
+          label: 'Combined video',
+          fileName,
+          url: `/renders/${project.id}/${job.id}/${fileName}`,
+          startedAt,
+          finishedAt,
+        },
+      ]
       job.progress = 1
       writeProgress(true)
     } else {
       const sponsorCount = project.sponsors.length
+      const outputs: RenderOutput[] = []
       for (let index = 0; index < sponsorCount; index += 1) {
         const sponsor = project.sponsors[index]
         const derived = buildIndividualProject(project, sponsor.id)
         const hydrated = hydrateProjectForRender(derived, PUBLIC_BASE_URL)
-        const fileName = `sponsor-${index + 1}-${sanitizeFileName(sponsor.sponsorName) || 'sponsor'}.mp4`
+        const fileName = `${index + 1}.mp4`
         const startedAt = nowIso()
         await renderProjectToFile(
           serveUrl,
           hydrated,
           path.join(outputDir, fileName),
           (progress) => reportProgress((index + progress) / sponsorCount),
-          sponsor.id,
+          { sponsorId: sponsor.id },
         )
         const finishedAt = nowIso()
         outputs.push({
-          label: `Sponsor: ${sponsor.sponsorName}`,
+          label: sponsor.sponsorName.trim()
+            ? `Sponsor: ${sponsor.sponsorName.trim()}`
+            : `Sponsor ${index + 1}`,
           fileName,
           url: `/renders/${project.id}/${job.id}/${fileName}`,
           sponsorId: sponsor.id,

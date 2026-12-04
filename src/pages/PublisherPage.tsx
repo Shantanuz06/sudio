@@ -256,10 +256,14 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     setCompressing(false)
     setCompressingFile(null)
     setCompressProgress({ done: 0, total: 0 })
+    setSendResults({})
   }, [selectedJob?.id])
 
   const latestByFile: Record<string, PublishRecord> = {}
   for (const record of publishes) {
+    if (selectedJob && record.jobId !== selectedJob.id) {
+      continue
+    }
     const existing = latestByFile[record.fileName]
     if (!existing || record.createdAt > existing.createdAt) {
       latestByFile[record.fileName] = record
@@ -299,6 +303,12 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     outputs.find((output) => output.fileName === selectedFileName) ?? outputs[0] ?? null
 
   const matchedOutputFor = (contact: Contact): RenderOutput | undefined => {
+    if (contact.fileName) {
+      const exact = outputs.find((output) => output.fileName === contact.fileName)
+      if (exact) {
+        return exact
+      }
+    }
     const key = contact.matchKey || normalizeContactName(contact.name)
     return (
       outputs.find((output) => normalizeContactName(output.label) === key) ??
@@ -309,6 +319,12 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   }
 
   const contactForOutput = (output: RenderOutput): Contact | undefined => {
+    const exact = contacts
+      .filter((contact) => contact.fileName === output.fileName)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    if (exact) {
+      return exact
+    }
     const labelKey = normalizeContactName(output.label)
     const fileKey = normalizeContactName(output.fileName.replace(/\.[^.]+$/, ''))
     return contacts.find(
@@ -615,10 +631,16 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
           name: output.label,
           phone,
           body: draft?.body?.trim() || undefined,
+          fileName: output.fileName,
         }
       })
       .filter(
-        (item): item is { name: string; phone: string; body: string | undefined } => item !== null,
+        (item): item is {
+          name: string
+          phone: string
+          body: string | undefined
+          fileName: string
+        } => item !== null,
       )
     if (manual.length === 0) {
       setError('Enter at least one mobile number to save.')
@@ -679,6 +701,7 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
           name: output.label,
           phone,
           body: draft.body.trim() || undefined,
+          fileName: output.fileName,
         },
       ])
       if (result.contacts.length === 0) {
@@ -984,8 +1007,9 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
               </div>
             </div>
             <p className="publish-hint">
-              Valid numbers save automatically. "Send saved" starts a background job for every
-              saved number matched to this render.
+              Valid numbers save automatically. Excel/CSV rows match rendered videos in order;
+              the name column is optional. "Send saved" starts a background job for every saved
+              number matched to this render.
             </p>
           </div>
           <section className="card">
@@ -1202,8 +1226,8 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
 
               {contacts.length === 0 ? (
                 <p className="empty small">
-                  No saved numbers yet. Download the template from the header (video names are
-                  pre-filled), add the phone numbers, then import it.
+                  No saved numbers yet. Download the template, fill the phone numbers in row
+                  order, then import it. Names are optional.
                 </p>
               ) : (
                 <div className="contacts-table">

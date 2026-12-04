@@ -26,8 +26,8 @@ The editor previews the exact same composition in the browser through `@remotion
 - Publisher page with a **Content** list of rendered videos, including thumbnails, duration,
   file size, send status and a **Compress videos** action that replaces large renders with
   WhatsApp-sized versions.
-- Per-project contact list with manual entry and Excel/CSV import matched to sponsor/video
-  names, plus background publish jobs with live progress, retries and cancel.
+- Per-project contact list with manual entry and Excel/CSV import matched to rendered videos
+  by row order or optional name, plus background publish jobs with live progress, retries and cancel.
 
 ## Requirements
 
@@ -84,8 +84,8 @@ uploaded media and rendered output without extra configuration.
    video audio** to keep only music and voice.
 6. Preview one active sponsor, then render. Deepdaan always renders individual sponsor
    videos; there is no combined output.
-7. Download the MP4s. Output names come from sponsor names, for example
-   `asha-sharma.mp4`; duplicate names get `-2`, `-3`, and so on.
+7. Download the MP4s. Output files are numbered in sponsor order: `1.mp4`, `2.mp4`, and so
+   on. Sponsor names are optional labels used in the Publisher.
 
 ### Publishing
 
@@ -95,8 +95,9 @@ uploaded media and rendered output without extra configuration.
 3. Enter a mobile number inline. Valid numbers save automatically and update the saved/matched
    counts; **Send** sends that video immediately and also saves the number first.
 4. Use **Save numbers** to save any remaining unsaved numbers immediately, then **Send saved**
-   when ready. You can also download the Excel template (video/sponsor names are pre-filled), fill in the phone
-   numbers, and import it. The `name` column is matched to the rendered video/sponsor name.
+   when ready. You can also download the Excel template (video numbers and optional names are
+   pre-filled), fill in the phone numbers, and import it. Rows match rendered videos in order;
+   the `name` column is optional, and a matching name is used as a fallback.
 5. Review the import preview, then **Send saved** starts a background publish job for the saved
    numbers matched to this render. Progress is polled in the page, and the job can be cancelled
    or its failed sends retried.
@@ -163,8 +164,14 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git; 
 | `DOUBLETICK_FROM` | *(empty)* | WhatsApp sender number used for all template sends |
 | `DOUBLETICK_TEMPLATE_LANGUAGE` | `en` | Default template language (template name is chosen per send) |
 | `WHATSAPP_MAX_BYTES` | `16777216` | Maximum WhatsApp media size for template sends |
-| `FFMPEG_PATH` | *(auto)* | Path to the ffmpeg binary used for WhatsApp media compression |
+| `FFMPEG_PATH` | *(auto)* | Path to the ffmpeg binary used for rendering and WhatsApp media compression |
 | `DEFAULT_COUNTRY_CODE` | `91` | Country code added to 10-digit phone numbers imported without `+` |
+| `RENDER_CONCURRENCY` | *(auto)* | Remotion browser concurrency; empty uses `min(8, CPUs / 2)` |
+| `RENDER_X264_PRESET` | `veryfast` | x264 preset for rendered videos |
+| `RENDER_CRF` | `20` | x264 constant rate factor (lower is higher quality/larger files) |
+| `RENDER_AUDIO_BITRATE` | `192k` | AAC audio bitrate for final rendered videos |
+| `RENDER_JPEG_QUALITY` | `90` | JPEG quality for intermediate rendered frames |
+| `RENDER_OFFTHREAD_VIDEO_THREADS` | `4` | Threads used for decoding source videos during rendering |
 
 ## API
 
@@ -183,13 +190,13 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git; 
 | `GET` | `/api/projects/:id/publishes` | List publish records for a project |
 | `POST` | `/api/projects/:id/publish` | Send videos through DoubleTick (`{ jobId, from, templateName, language, messages }`) |
 | `GET` | `/api/projects/:id/contacts` | List contacts |
-| `POST` | `/api/projects/:id/contacts` | Add a contact (`{ name, phone, body? }`) |
-| `POST` | `/api/projects/:id/contacts/bulk` | Upsert several contacts (`{ contacts: [{ name, phone, body? }] }`) |
+| `POST` | `/api/projects/:id/contacts` | Add a contact (`{ name, phone, body?, fileName? }`) |
+| `POST` | `/api/projects/:id/contacts/bulk` | Upsert several contacts (`{ contacts: [{ name?, phone, body?, fileName? }] }`) |
 | `PUT` | `/api/projects/:id/contacts/:contactId` | Update a contact |
 | `DELETE` | `/api/projects/:id/contacts/:contactId` | Delete a contact |
 | `DELETE` | `/api/projects/:id/contacts` | Clear all contacts for a project |
 | `POST` | `/api/projects/:id/contacts/import` | Import `.xlsx`/`.csv` (multipart `file`); add `?preview=1` for a preview |
-| `GET` | `/api/projects/:id/contacts/template` | Download an `.xlsx` import template; add `?jobId=` to pre-fill video names |
+| `GET` | `/api/projects/:id/contacts/template` | Download an `.xlsx` import template; add `?jobId=` to pre-fill video numbers and optional names |
 | `GET` | `/api/projects/:id/publish-settings` | Get saved publish settings (template, language, body) |
 | `PUT` | `/api/projects/:id/publish-settings` | Save publish settings (`{ templateName, language, body }`) |
 | `GET` | `/api/projects/:id/publish-jobs` | List publish jobs |

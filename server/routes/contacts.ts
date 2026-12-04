@@ -51,13 +51,13 @@ router.get('/:projectId/contacts/template', async (req, res) => {
   const job = requestedJobId
     ? jobs.find((candidate) => candidate.id === requestedJobId && candidate.status === 'completed')
     : jobs.find((candidate) => candidate.status === 'completed')
-  const rows: string[][] = [['name', 'phone', 'body']]
+  const rows: string[][] = [['#', 'name', 'phone', 'body']]
   if (job && job.outputs.length > 0) {
-    for (const output of job.outputs) {
-      rows.push([output.label, '', ''])
-    }
+    job.outputs.forEach((output, index) => {
+      rows.push([String(index + 1), output.label, '', ''])
+    })
   } else {
-    rows.push(['John Doe', '+919999999999', 'Hello John'])
+    rows.push(['1', 'John Doe', '+919999999999', 'Hello John'])
   }
   try {
     const buffer = await writeXlsxFile(rows).toBuffer()
@@ -122,6 +122,7 @@ router.post('/:projectId/contacts/import', importUpload.single('file'), async (r
         phone: row.phone,
         body: row.body,
         matchKey: row.matchKey,
+        fileName: row.matchedFileName,
         status: 'pending',
         createdAt: now,
         updatedAt: now,
@@ -163,12 +164,15 @@ router.post('/:projectId/contacts/bulk', (req, res) => {
   let skipped = 0
 
   for (const input of inputs) {
-    const name = typeof input?.name === 'string' ? input.name.trim() : ''
+    const rawName = typeof input?.name === 'string' ? input.name.trim() : ''
+    const fileName =
+      typeof input?.fileName === 'string' ? input.fileName.trim() : ''
+    const name = rawName || fileName.replace(/\.[^.]+$/, '') || 'Video'
     const phoneResult = normalizePhone(
       typeof input?.phone === 'string' ? input.phone : '',
       defaultCountryCode(),
     )
-    if (!name || !phoneResult.phone || seenPhones.has(phoneResult.phone)) {
+    if (!phoneResult.phone || seenPhones.has(phoneResult.phone)) {
       skipped += 1
       continue
     }
@@ -181,6 +185,7 @@ router.post('/:projectId/contacts/bulk', (req, res) => {
     }
     const bodyText =
       typeof input.body === 'string' && input.body.trim() ? input.body.trim() : current?.body
+    const resolvedFileName = fileName || current?.fileName
     const contact: Contact = current
       ? {
           ...current,
@@ -188,6 +193,7 @@ router.post('/:projectId/contacts/bulk', (req, res) => {
           phone: phoneResult.phone,
           body: bodyText,
           matchKey,
+          fileName: resolvedFileName,
           updatedAt: now,
         }
       : {
@@ -197,6 +203,7 @@ router.post('/:projectId/contacts/bulk', (req, res) => {
           phone: phoneResult.phone,
           body: bodyText,
           matchKey,
+          fileName: resolvedFileName,
           status: 'pending',
           createdAt: now,
           updatedAt: now,
@@ -219,6 +226,7 @@ router.post('/:projectId/contacts', (req, res) => {
   }
   const body = req.body as Partial<ContactInput> | null
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
+  const fileName = typeof body?.fileName === 'string' ? body.fileName.trim() : ''
   const phoneInput = typeof body?.phone === 'string' ? body.phone : ''
   if (!name) {
     res.status(400).json({ error: 'Contact name is required.' })
@@ -244,6 +252,7 @@ router.post('/:projectId/contacts', (req, res) => {
     phone: phoneResult.phone,
     body: typeof body?.body === 'string' && body.body.trim() ? body.body.trim() : undefined,
     matchKey: normalizeContactName(name),
+    fileName: fileName || undefined,
     status: 'pending',
     createdAt: now,
     updatedAt: now,

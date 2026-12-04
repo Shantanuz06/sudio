@@ -35,6 +35,12 @@ const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
 const matchOutput = (contact: Contact, outputs: RenderOutput[]): RenderOutput | undefined => {
+  const exact = contact.fileName
+    ? outputs.find((output) => output.fileName === contact.fileName)
+    : undefined
+  if (exact) {
+    return exact
+  }
   const key = contact.matchKey || normalizeContactName(contact.name)
   return (
     outputs.find((output) => normalizeContactName(output.label) === key) ??
@@ -301,6 +307,7 @@ function recordPublish(
       phone: base?.phone ?? item.to,
       body: base?.body,
       matchKey: base?.matchKey ?? normalizeContactName(item.contactName ?? ''),
+      fileName: base?.fileName ?? output.fileName,
       status: sent ? 'sent' : 'failed',
       messageId: item.messageId,
       error: item.error,

@@ -158,22 +158,29 @@ export const buildContactImport = (
   }
 
   const seenPhones = new Set<string>()
+  const usedOutputs = new Set<string>()
   const rows: ContactImportRow[] = []
   let matched = 0
   let unmatched = 0
   let duplicates = 0
   let invalid = 0
 
-  for (const raw of rawRows) {
-    const name = raw.name.trim()
-    const matchKey = normalizeContactName(name)
+  rawRows.forEach((raw, index) => {
+    const rawName = raw.name.trim()
+    const nameKey = rawName ? normalizeContactName(rawName) : ''
     const phoneResult = normalizePhone(raw.phone, options.countryCode)
-    const matchedOutput = matchKey ? outputByKey.get(matchKey) : undefined
-    let issue: string | undefined
+    const matchedOutput = [
+      outputs[index],
+      nameKey ? outputByKey.get(nameKey) : undefined,
+    ].find((output) => output && !usedOutputs.has(output.fileName))
+    const name = rawName || matchedOutput?.label || `Video ${index + 1}`
+    const matchKey = normalizeContactName(name)
+    if (matchedOutput) {
+      usedOutputs.add(matchedOutput.fileName)
+    }
 
-    if (!name) {
-      issue = 'Missing sponsor/video name.'
-    } else if (phoneResult.error) {
+    let issue: string | undefined
+    if (phoneResult.error) {
       issue = phoneResult.error
     } else if (phoneResult.phone) {
       if (options.existingPhones.has(phoneResult.phone)) {
@@ -204,7 +211,7 @@ export const buildContactImport = (
       matchedLabel: matchedOutput?.label,
       issue,
     })
-  }
+  })
 
   return {
     fileName,

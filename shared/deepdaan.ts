@@ -104,10 +104,6 @@ export function sanitizeFileName(name: string): string {
     .slice(0, 60)
 }
 
-export function deepdaanOutputFileName(name: string, index: number): string {
-  return `${sanitizeFileName(name) || `sponsor-${index + 1}`}.mp4`
-}
-
 export function getDeepdaanSponsors(project: DeepdaanProject): DeepdaanSponsor[] {
   return project.deepdaan.sponsors.filter((sponsor) => !sponsor.draft)
 }
@@ -372,12 +368,6 @@ export function getDeepdaanIssues(
       return
     }
     const who = sponsor.name.trim() ? `"${sponsor.name}"` : `Sponsor ${index + 1}`
-    if (!sponsor.name.trim()) {
-      issues.push({
-        severity: forRender ? 'fatal' : 'warning',
-        message: `Sponsor ${index + 1} needs a name. The name is also used for the MP4 file.`,
-      })
-    }
 
     const segmentIssue = rangeIssue(
       `${who}: the sponsor video part`,

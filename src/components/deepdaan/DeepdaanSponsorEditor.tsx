@@ -2,10 +2,7 @@ import type React from 'react'
 import { FormField } from '../editor/FormField'
 import { TimeValueInput } from '../editor/TimeValueInput'
 import { CollapsibleField } from '../editor/CollapsibleField'
-import {
-  createDeepdaanPhotoHold,
-  deepdaanOutputFileName,
-} from '../../../shared/deepdaan'
+import { createDeepdaanPhotoHold } from '../../../shared/deepdaan'
 import {
   getMediaById,
   getMediaMaxFrames,
@@ -82,7 +79,7 @@ export const DeepdaanSponsorEditor: React.FC<{
           </h3>
           <p className="card-subtitle">
             {((sponsor.segment.endFrame - sponsor.segment.startFrame) / project.fps).toFixed(1)}s
-            {' · '}output {deepdaanOutputFileName(sponsor.name, index)}
+            {' · '}output {index + 1}.mp4
           </p>
         </div>
         <div className="button-row">
@@ -111,7 +108,7 @@ export const DeepdaanSponsorEditor: React.FC<{
       </div>
       <div className="card-body">
         <div className="field-grid">
-          <FormField label="Sponsor name" hint="Used for the video label and MP4 file name.">
+          <FormField label="Sponsor name" hint="Optional. Used as the video label in publish.">
             <input
               value={sponsor.name}
               placeholder="Asha Sharma"

@@ -9,6 +9,7 @@ export interface Contact {
   phone: string
   body?: string
   matchKey: string
+  fileName?: string
   status: ContactStatus
   messageId?: string
   error?: string
@@ -45,6 +46,7 @@ export interface ContactInput {
   name: string
   phone: string
   body?: string
+  fileName?: string
 }
 
 export interface ContactBulkResult {
