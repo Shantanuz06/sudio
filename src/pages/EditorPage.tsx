@@ -17,7 +17,7 @@ import {
 import { getTotalDurationInFrames } from '../../shared/timeline'
 import { api } from '../app/api'
 import { goTo } from '../app/useHashRoute'
-import { DeepdaanEditor } from '../components/deepdaan/DeepdaanEditor'
+import { StartSegmentTailEditor } from '../components/start-segment-tail/StartSegmentTailEditor'
 import { FormField } from '../components/editor/FormField'
 import { MediaLibrary } from '../components/editor/MediaLibrary'
 import { RenderPanel } from '../components/editor/RenderPanel'
@@ -163,6 +163,17 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
 
   const importMedia = async (url: string): Promise<MediaAsset> => {
     const result = await api.importMediaFromUrl(projectId, url)
+    setProject((previous) =>
+      previous
+        ? { ...previous, media: [...previous.media, result.asset] }
+        : previous,
+    )
+    setSaveState('dirty')
+    return result.asset
+  }
+
+  const attachCommonMedia = async (mediaId: string): Promise<MediaAsset> => {
+    const result = await api.attachCommonMedia(projectId, mediaId)
     setProject((previous) =>
       previous
         ? { ...previous, media: [...previous.media, result.asset] }
@@ -372,18 +383,19 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
 
       {notice ? <div className="editor-alert">{notice}</div> : null}
 
-      {project.kind === 'deepdaan' ? (
-        <DeepdaanEditor
+      {project.kind === 'start-segment-tail' ? (
+        <StartSegmentTailEditor
           project={project}
           onChangeConfig={(config) =>
             modify((current) =>
-              current.kind === 'deepdaan'
-                ? { ...current, deepdaan: config }
+              current.kind === 'start-segment-tail'
+                ? { ...current, startSegmentTail: config }
                 : current,
             )
           }
           onUploadFile={uploadFile}
           onImportUrl={importMedia}
+          onAttachCommon={attachCommonMedia}
           uploading={uploading}
           onUploadFiles={uploadFiles}
           mediaError={mediaError}
@@ -472,6 +484,7 @@ export const EditorPage: React.FC<{ projectId: string }> = ({ projectId }) => {
             uploading={uploading}
             onUploadFiles={uploadFiles}
             onImportUrl={importMedia}
+            onAttachCommon={attachCommonMedia}
             error={mediaError ?? undefined}
           />
 

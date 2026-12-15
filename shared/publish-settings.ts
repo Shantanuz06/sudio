@@ -1,10 +1,15 @@
 import type { Id } from './project'
+import {
+  DEFAULT_TEMPLATE_LANGUAGE,
+  DEFAULT_TEMPLATE_NAME,
+} from './settings'
 
-export const DEFAULT_TEMPLATE_NAME = 'videos_sender'
-export const DEFAULT_TEMPLATE_LANGUAGE = 'en'
+export { DEFAULT_TEMPLATE_LANGUAGE, DEFAULT_TEMPLATE_NAME }
 
 export interface PublishSettings {
   projectId: Id
+  templateId?: Id
+  senderId?: Id
   templateName: string
   language: string
   body: string
@@ -12,6 +17,8 @@ export interface PublishSettings {
 }
 
 export interface PublishSettingsInput {
+  templateId?: Id | null
+  senderId?: Id | null
   templateName?: string
   language?: string
   body?: string

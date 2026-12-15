@@ -2,7 +2,7 @@ import type React from 'react'
 import { AbsoluteFill, Series } from 'remotion'
 import type { Id, Project, SegmentProject } from '../../shared/project'
 import { buildTimeline } from '../../shared/timeline'
-import { DeepdaanVideo } from './deepdaan/DeepdaanVideo'
+import { StartSegmentTailVideo } from './start-segment-tail/StartSegmentTailVideo'
 import { SegmentRenderer } from './SegmentRenderer'
 
 const SegmentVideo: React.FC<{ project: SegmentProject }> = ({ project }) => {
@@ -32,8 +32,8 @@ export const VideoComposition: React.FC<{
   project: Project
   sponsorId?: Id
 }> = ({ project, sponsorId }) => {
-  if (project.kind === 'deepdaan') {
-    return <DeepdaanVideo project={project} sponsorId={sponsorId} />
+  if (project.kind === 'start-segment-tail') {
+    return <StartSegmentTailVideo project={project} sponsorId={sponsorId} />
   }
   return <SegmentVideo project={project} />
 }

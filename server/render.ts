@@ -12,12 +12,12 @@ import {
   type Bitrate,
   type X264Preset,
 } from '@remotion/renderer'
-import { getDeepdaanSponsors, validateDeepdaanProject } from '../shared/deepdaan'
+import { getStartSegmentTailSponsors, validateStartSegmentTailProject } from '../shared/start-segment-tail'
 import { buildIndividualProject } from '../shared/derive-project'
 import { hydrateProjectForRender } from '../shared/media'
 import type {
-  DeepdaanProject,
-  DeepdaanSponsor,
+  StartSegmentTailProject,
+  StartSegmentTailSponsor,
   Project,
 } from '../shared/project'
 import {
@@ -29,6 +29,7 @@ import {
 } from '../shared/project'
 import type { RenderJob, RenderMode, RenderOutput } from '../shared/jobs'
 import { PUBLIC_BASE_URL, REMOTION_ENTRY, RENDER_DIR, ROOT_DIR } from './paths'
+import { MEDIA_ACCESS_TOKEN } from './auth'
 import { saveJob } from './store'
 import { tryEnsureThumbnail } from './thumbnails'
 import { resolveFfmpegPath } from './whatsapp-media'
@@ -62,8 +63,8 @@ interface FrameSpan {
   endFrame: number
 }
 
-interface DeepdaanSegmentPlan {
-  sponsor: DeepdaanSponsor
+interface StartSegmentTailSegmentPlan {
+  sponsor: StartSegmentTailSponsor
   index: number
   fileName: string
   headFrames: number
@@ -72,7 +73,7 @@ interface DeepdaanSegmentPlan {
 }
 
 interface AudioVariant {
-  plan: DeepdaanSegmentPlan
+  plan: StartSegmentTailSegmentPlan
   headPath: string
   tailPath: string
 }
@@ -183,15 +184,15 @@ function localMediaPath(project: Project, mediaId: string | undefined): string |
   return fs.existsSync(absolute) ? absolute : null
 }
 
-function buildDeepdaanPlans(project: DeepdaanProject): DeepdaanSegmentPlan[] {
-  const sponsors = getDeepdaanSponsors(project)
+function buildStartSegmentTailPlans(project: StartSegmentTailProject): StartSegmentTailSegmentPlan[] {
+  const sponsors = getStartSegmentTailSponsors(project)
   const headFrames = Math.max(
     1,
-    Math.round(project.deepdaan.head.endFrame - project.deepdaan.head.startFrame),
+    Math.round(project.startSegmentTail.head.endFrame - project.startSegmentTail.head.startFrame),
   )
   const tailFrames = Math.max(
     1,
-    Math.round(project.deepdaan.tail.endFrame - project.deepdaan.tail.startFrame),
+    Math.round(project.startSegmentTail.tail.endFrame - project.startSegmentTail.tail.startFrame),
   )
   return sponsors.map((sponsor, index) => {
     const middleFrames = Math.max(
@@ -209,19 +210,19 @@ function buildDeepdaanPlans(project: DeepdaanProject): DeepdaanSegmentPlan[] {
   })
 }
 
-function isBaseAudioMuted(project: DeepdaanProject, sponsor: DeepdaanSponsor): boolean {
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+function isBaseAudioMuted(project: StartSegmentTailProject, sponsor: StartSegmentTailSponsor): boolean {
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
   return sponsor.muteBaseAudio === true || base?.hasAudio === false
 }
 
-function canUseFfmpegDeepdaan(
-  project: DeepdaanProject,
-  plans: DeepdaanSegmentPlan[],
+function canUseFfmpegStartSegmentTail(
+  project: StartSegmentTailProject,
+  plans: StartSegmentTailSegmentPlan[],
 ): boolean {
   if (plans.length === 0) {
     return false
   }
-  const config = project.deepdaan
+  const config = project.startSegmentTail
   if (getMediaById(project, config.logoMediaId)) {
     return false
   }
@@ -257,13 +258,13 @@ function canUseFfmpegDeepdaan(
 }
 
 function canUseRemotionSegments(
-  project: DeepdaanProject,
-  plans: DeepdaanSegmentPlan[],
+  project: StartSegmentTailProject,
+  plans: StartSegmentTailSegmentPlan[],
 ): boolean {
   if (plans.length === 0) {
     return false
   }
-  const config = project.deepdaan
+  const config = project.startSegmentTail
   if (getMediaById(project, config.backgroundMusic.mediaId)) {
     return false
   }
@@ -453,15 +454,15 @@ async function renderProjectToFile(
   })
 }
 
-async function renderDeepdaanWithFfmpeg(
-  project: DeepdaanProject,
-  plans: DeepdaanSegmentPlan[],
+async function renderStartSegmentTailWithFfmpeg(
+  project: StartSegmentTailProject,
+  plans: StartSegmentTailSegmentPlan[],
   outputDir: string,
   job: RenderJob,
   reportProgress: (progress: number) => void,
   writeProgress: (force?: boolean) => void,
 ): Promise<RenderOutput[]> {
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
   const basePath = base ? localMediaPath(project, base.id) : null
   if (!base || !basePath) {
     throw new Error('The base video is not available locally.')
@@ -480,7 +481,7 @@ async function renderDeepdaanWithFfmpeg(
     await renderFfmpegSegment(
       basePath,
       headPath,
-      project.deepdaan.head,
+      project.startSegmentTail.head,
       project.fps,
       includeAudio,
       tonemap,
@@ -490,7 +491,7 @@ async function renderDeepdaanWithFfmpeg(
     await renderFfmpegSegment(
       basePath,
       tailPath,
-      project.deepdaan.tail,
+      project.startSegmentTail.tail,
       project.fps,
       includeAudio,
       tonemap,
@@ -540,10 +541,10 @@ async function renderDeepdaanWithFfmpeg(
   }
 }
 
-async function renderDeepdaanWithSegments(
+async function renderStartSegmentTailWithSegments(
   serveUrl: string,
-  project: DeepdaanProject,
-  plans: DeepdaanSegmentPlan[],
+  project: StartSegmentTailProject,
+  plans: StartSegmentTailSegmentPlan[],
   hydrated: Project,
   outputDir: string,
   job: RenderJob,
@@ -554,7 +555,7 @@ async function renderDeepdaanWithSegments(
   fs.mkdirSync(segmentDir, { recursive: true })
   const variants = new Map<boolean, AudioVariant>()
   const options = getRenderOptions()
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
 
   for (const plan of plans) {
     const muted = isBaseAudioMuted(project, plan.sponsor)
@@ -665,11 +666,11 @@ async function renderDeepdaanWithSegments(
   }
 }
 
-async function renderDeepdaanFull(
+async function renderStartSegmentTailFull(
   serveUrl: string,
   hydrated: Project,
-  project: DeepdaanProject,
-  plans: DeepdaanSegmentPlan[],
+  project: StartSegmentTailProject,
+  plans: StartSegmentTailSegmentPlan[],
   outputDir: string,
   job: RenderJob,
   reportProgress: (progress: number) => void,
@@ -704,16 +705,16 @@ async function renderDeepdaanFull(
   return outputs
 }
 
-async function renderDeepdaanJob(
+async function renderStartSegmentTailJob(
   serveUrl: string,
-  project: DeepdaanProject,
+  project: StartSegmentTailProject,
   outputDir: string,
   job: RenderJob,
   reportProgress: (progress: number) => void,
   writeProgress: (force?: boolean) => void,
 ): Promise<RenderOutput[]> {
-  const plans = buildDeepdaanPlans(project)
-  const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
+  const plans = buildStartSegmentTailPlans(project)
+  const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL, MEDIA_ACCESS_TOKEN)
 
   const resetAfterFastPathFailure = (error: unknown): void => {
     console.warn(`Fast render failed; falling back to full render: ${errorMessage(error)}`)
@@ -724,9 +725,9 @@ async function renderDeepdaanJob(
     writeProgress(true)
   }
 
-  if (canUseFfmpegDeepdaan(project, plans)) {
+  if (canUseFfmpegStartSegmentTail(project, plans)) {
     try {
-      return await renderDeepdaanWithFfmpeg(
+      return await renderStartSegmentTailWithFfmpeg(
         project,
         plans,
         outputDir,
@@ -741,7 +742,7 @@ async function renderDeepdaanJob(
 
   if (canUseRemotionSegments(project, plans)) {
     try {
-      return await renderDeepdaanWithSegments(
+      return await renderStartSegmentTailWithSegments(
         serveUrl,
         project,
         plans,
@@ -756,7 +757,7 @@ async function renderDeepdaanJob(
     }
   }
 
-  return renderDeepdaanFull(
+  return renderStartSegmentTailFull(
     serveUrl,
     hydrated,
     project,
@@ -770,15 +771,15 @@ async function renderDeepdaanJob(
 
 export function startRenderJob(project: Project, mode: RenderMode): RenderJob {
   const validation = validateProject(project)
-  if (project.kind === 'deepdaan') {
+  if (project.kind === 'start-segment-tail') {
     if (mode === 'combined') {
-      throw new Error('Deepdaan projects render individual sponsor videos only.')
+      throw new Error('Start · Segment · Tail projects render individual sponsor videos only.')
     }
-    const deepdaanValidation = validateDeepdaanProject(project, true)
-    if (!deepdaanValidation.valid) {
-      throw new Error(`Project is not valid: ${deepdaanValidation.errors.join('; ')}`)
+    const startSegmentTailValidation = validateStartSegmentTailProject(project, true)
+    if (!startSegmentTailValidation.valid) {
+      throw new Error(`Project is not valid: ${startSegmentTailValidation.errors.join('; ')}`)
     }
-    if (getDeepdaanSponsors(project).length === 0) {
+    if (getStartSegmentTailSponsors(project).length === 0) {
       throw new Error('Add at least one sponsor before rendering videos.')
     }
   } else if (mode === 'individual' && project.sponsors.length === 0) {
@@ -841,8 +842,8 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
     const outputDir = path.join(RENDER_DIR, project.id, job.id)
     fs.mkdirSync(outputDir, { recursive: true })
 
-    if (project.kind === 'deepdaan') {
-      job.outputs = await renderDeepdaanJob(
+    if (project.kind === 'start-segment-tail') {
+      job.outputs = await renderStartSegmentTailJob(
         serveUrl,
         project,
         outputDir,
@@ -854,7 +855,7 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
       writeProgress(true)
     } else if (job.mode === 'combined') {
       const fileName = 'combined.mp4'
-      const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL)
+      const hydrated = hydrateProjectForRender(project, PUBLIC_BASE_URL, MEDIA_ACCESS_TOKEN)
       const startedAt = nowIso()
       await renderProjectToFile(
         serveUrl,
@@ -880,7 +881,7 @@ async function runJob(project: Project, job: RenderJob): Promise<void> {
       for (let index = 0; index < sponsorCount; index += 1) {
         const sponsor = project.sponsors[index]
         const derived = buildIndividualProject(project, sponsor.id)
-        const hydrated = hydrateProjectForRender(derived, PUBLIC_BASE_URL)
+        const hydrated = hydrateProjectForRender(derived, PUBLIC_BASE_URL, MEDIA_ACCESS_TOKEN)
         const fileName = `${index + 1}.mp4`
         const startedAt = nowIso()
         await renderProjectToFile(

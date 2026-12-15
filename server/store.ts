@@ -1,11 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { PROJECT_SCHEMA_VERSION, nowIso, type Project } from '../shared/project'
+import {
+  PROJECT_SCHEMA_VERSION,
+  nowIso,
+  type MediaAsset,
+  type Project,
+  type StartSegmentTailConfig,
+} from '../shared/project'
+import { createStartSegmentTailConfig } from '../shared/start-segment-tail'
 import type { RenderJob } from '../shared/jobs'
 import type { PublishRecord } from '../shared/publish'
 import type { Contact } from '../shared/contacts'
 import type { PublishJob } from '../shared/publish-jobs'
 import type { PublishSettings } from '../shared/publish-settings'
+import { createDefaultAppSettings, type AppSettings } from '../shared/settings'
 import { DB_FILE, DATA_DIR, RENDER_DIR } from './paths'
 
 interface Database {
@@ -15,9 +23,18 @@ interface Database {
   contacts: Record<string, Contact>
   publishJobs: Record<string, PublishJob>
   publishSettings: Record<string, PublishSettings>
+  appSettings: AppSettings
+  commonMedia: Record<string, MediaAsset>
 }
 
 let cache: Database | null = null
+
+const seedAppSettings = (): AppSettings =>
+  createDefaultAppSettings({
+    language: process.env.DOUBLETICK_TEMPLATE_LANGUAGE,
+    from: process.env.DOUBLETICK_FROM,
+    countryCode: process.env.DEFAULT_COUNTRY_CODE,
+  })
 
 const emptyDatabase = (): Database => ({
   projects: {},
@@ -26,6 +43,8 @@ const emptyDatabase = (): Database => ({
   contacts: {},
   publishJobs: {},
   publishSettings: {},
+  appSettings: seedAppSettings(),
+  commonMedia: {},
 })
 
 const statFile = (filePath: string): { sizeBytes?: number; finishedAt?: string } => {
@@ -56,14 +75,64 @@ const withOutputMetadata = (job: RenderJob): RenderJob => {
   return { ...job, outputs }
 }
 
-function migrateProject(raw: unknown): Project {
+function migrateProject(raw: unknown): { project: Project; changed: boolean } {
   const value = raw as Record<string, unknown>
-  const kind = value.kind === 'deepdaan' ? 'deepdaan' : 'segments'
-  return {
+  const legacyKind = value.kind === 'deepdaan'
+  const legacyFormat = value.formatId === 'deepdaan'
+  const legacyConfig = value.deepdaan as StartSegmentTailConfig | undefined
+  const legacyKey = 'deepdaan' in value
+  const kind =
+    legacyKind || value.kind === 'start-segment-tail' ? 'start-segment-tail' : 'segments'
+  const project = {
     ...value,
     kind,
+    formatId: legacyFormat ? 'start-segment-tail' : value.formatId,
     schemaVersion: PROJECT_SCHEMA_VERSION,
-  } as unknown as Project
+  } as Record<string, unknown>
+  let legacyCardLabel = false
+  if (kind === 'start-segment-tail') {
+    const config =
+      (value.startSegmentTail as StartSegmentTailConfig | undefined) ??
+      legacyConfig ??
+      createStartSegmentTailConfig()
+    legacyCardLabel = config.cardLabel === 'Deepdaan'
+    project.startSegmentTail = {
+      ...config,
+      cardLabel: legacyCardLabel ? 'Start · Segment · Tail' : config.cardLabel,
+    }
+    delete project.deepdaan
+  }
+  return {
+    project: project as unknown as Project,
+    changed: legacyKind || legacyFormat || legacyKey || legacyCardLabel,
+  }
+}
+
+function migrateAppSettings(raw: AppSettings | undefined): AppSettings {
+  const base = seedAppSettings()
+  if (!raw) {
+    return base
+  }
+  const templates = Array.isArray(raw.templates) && raw.templates.length > 0 ? raw.templates : base.templates
+  const senderNumbers = Array.isArray(raw.senderNumbers) ? raw.senderNumbers : base.senderNumbers
+  const templateIds = new Set(templates.map((template) => template.id))
+  const senderIds = new Set(senderNumbers.map((sender) => sender.id))
+  return {
+    templates,
+    senderNumbers,
+    defaultTemplateId:
+      raw.defaultTemplateId && templateIds.has(raw.defaultTemplateId)
+        ? raw.defaultTemplateId
+        : templates[0]?.id,
+    defaultSenderId:
+      raw.defaultSenderId && senderIds.has(raw.defaultSenderId)
+        ? raw.defaultSenderId
+        : senderNumbers[0]?.id,
+    countryCode: raw.countryCode?.replace(/[^\d]/g, '') || base.countryCode,
+    sitePasswordHash: raw.sitePasswordHash,
+    sitePasswordSalt: raw.sitePasswordSalt,
+    updatedAt: raw.updatedAt || nowIso(),
+  }
 }
 
 function readDatabase(): Database {
@@ -83,20 +152,36 @@ function readDatabase(): Database {
     contacts?: Record<string, Contact>
     publishJobs?: Record<string, PublishJob>
     publishSettings?: Record<string, PublishSettings>
+    appSettings?: AppSettings
+    commonMedia?: Record<string, MediaAsset>
   }
   const projects: Record<string, Project> = {}
+  let changed = false
   for (const [id, project] of Object.entries(parsed.projects ?? {})) {
-    projects[id] = migrateProject(project)
+    const migrated = migrateProject(project)
+    projects[id] = migrated.project
+    changed = changed || migrated.changed
   }
-  cache = {
+  const appSettings = migrateAppSettings(parsed.appSettings)
+  if (!parsed.appSettings) {
+    changed = true
+  }
+  const database: Database = {
     projects,
     jobs: parsed.jobs ?? {},
     publishes: parsed.publishes ?? {},
     contacts: parsed.contacts ?? {},
     publishJobs: parsed.publishJobs ?? {},
     publishSettings: parsed.publishSettings ?? {},
+    appSettings,
+    commonMedia: parsed.commonMedia ?? {},
   }
-  return cache
+  if (changed) {
+    writeDatabase(database)
+  } else {
+    cache = database
+  }
+  return database
 }
 
 function writeDatabase(database: Database): void {
@@ -288,4 +373,44 @@ export function savePublishSettings(
   database.publishSettings[saved.projectId] = saved
   writeDatabase(database)
   return saved
+}
+
+export function getAppSettings(): AppSettings {
+  return readDatabase().appSettings
+}
+
+export function saveAppSettings(settings: Omit<AppSettings, 'updatedAt'>): AppSettings {
+  const database = readDatabase()
+  const saved: AppSettings = { ...settings, updatedAt: nowIso() }
+  database.appSettings = saved
+  writeDatabase(database)
+  return saved
+}
+
+export function listCommonMedia(): MediaAsset[] {
+  return Object.values(readDatabase().commonMedia).sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  )
+}
+
+export function getCommonMedia(id: string): MediaAsset | undefined {
+  return readDatabase().commonMedia[id]
+}
+
+export function saveCommonMedia(asset: MediaAsset): MediaAsset {
+  const database = readDatabase()
+  database.commonMedia[asset.id] = asset
+  writeDatabase(database)
+  return asset
+}
+
+export function deleteCommonMedia(id: string): MediaAsset | undefined {
+  const database = readDatabase()
+  const asset = database.commonMedia[id]
+  if (!asset) {
+    return undefined
+  }
+  delete database.commonMedia[id]
+  writeDatabase(database)
+  return asset
 }

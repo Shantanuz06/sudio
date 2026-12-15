@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type React from 'react'
-import { formatTimeInput, parseTimeInput } from '../../../shared/deepdaan'
+import { formatTimeInput, parseTimeInput } from '../../../shared/start-segment-tail'
 
 export const TimeValueInput: React.FC<{
   valueFrame: number

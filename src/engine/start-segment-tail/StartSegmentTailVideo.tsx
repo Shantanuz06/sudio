@@ -9,31 +9,31 @@ import {
   useVideoConfig,
 } from 'remotion'
 import {
-  buildDeepdaanTimeline,
-  getSelectedDeepdaanSponsor,
-  resolveDeepdaanVoice,
-} from '../../../shared/deepdaan'
+  buildStartSegmentTailTimeline,
+  getSelectedStartSegmentTailSponsor,
+  resolveStartSegmentTailVoice,
+} from '../../../shared/start-segment-tail'
 import {
   getMediaById,
-  type DeepdaanProject,
+  type StartSegmentTailProject,
   type Id,
 } from '../../../shared/project'
-import { DeepdaanPhotoCard } from './DeepdaanPhotoCard'
+import { StartSegmentTailPhotoCard } from './StartSegmentTailPhotoCard'
 
-export const DeepdaanVideo: React.FC<{
-  project: DeepdaanProject
+export const StartSegmentTailVideo: React.FC<{
+  project: StartSegmentTailProject
   sponsorId?: Id
 }> = ({ project, sponsorId }) => {
   const { fps, durationInFrames, width, height } = useVideoConfig()
-  const sponsor = getSelectedDeepdaanSponsor(project, sponsorId)
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
-  const logo = getMediaById(project, project.deepdaan.logoMediaId)
-  const music = getMediaById(project, project.deepdaan.backgroundMusic.mediaId)
+  const sponsor = getSelectedStartSegmentTailSponsor(project, sponsorId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
+  const logo = getMediaById(project, project.startSegmentTail.logoMediaId)
+  const music = getMediaById(project, project.startSegmentTail.backgroundMusic.mediaId)
   const musicFrames = Math.max(
     1,
     Math.round((music?.durationInSeconds ?? durationInFrames / fps) * fps),
   )
-  const voice = sponsor ? resolveDeepdaanVoice(project, sponsor) : null
+  const voice = sponsor ? resolveStartSegmentTailVoice(project, sponsor) : null
 
   const calculateLogoPosition = () => {
     const aspectRatio = width / height
@@ -63,7 +63,7 @@ export const DeepdaanVideo: React.FC<{
     )
   }
 
-  const timeline = buildDeepdaanTimeline(project, sponsor.id)
+  const timeline = buildStartSegmentTailTimeline(project, sponsor.id)
   const voiceTrim = voice?.trim
   const voiceStart = voiceTrim?.startFrame ?? 0
   const voiceDuration =
@@ -80,7 +80,7 @@ export const DeepdaanVideo: React.FC<{
             durationInFrames={Math.max(1, item.durationInFrames)}
           >
             {item.kind === 'card' && item.hold ? (
-              <DeepdaanPhotoCard project={project} hold={item.hold} />
+              <StartSegmentTailPhotoCard project={project} hold={item.hold} />
             ) : base ? (
               <OffthreadVideo
                 src={base.url}
@@ -119,17 +119,17 @@ export const DeepdaanVideo: React.FC<{
       ) : null}
 
       {music ? (
-        project.deepdaan.backgroundMusic.loop ? (
+        project.startSegmentTail.backgroundMusic.loop ? (
           <Loop durationInFrames={musicFrames}>
             <Audio
               src={music.url}
-              volume={project.deepdaan.backgroundMusic.volume}
+              volume={project.startSegmentTail.backgroundMusic.volume}
             />
           </Loop>
         ) : (
           <Audio
             src={music.url}
-            volume={project.deepdaan.backgroundMusic.volume}
+            volume={project.startSegmentTail.backgroundMusic.volume}
           />
         )
       ) : null}

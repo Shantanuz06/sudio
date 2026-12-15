@@ -1,11 +1,11 @@
 ﻿import type React from 'react'
 import { AbsoluteFill, Audio, OffthreadVideo } from 'remotion'
-import { getMediaById, type DeepdaanProject } from '../../../shared/project'
+import { getMediaById, type StartSegmentTailProject } from '../../../shared/project'
 
-export const DeepdaanBasePreview: React.FC<{ project: DeepdaanProject }> = ({
+export const StartSegmentTailBasePreview: React.FC<{ project: StartSegmentTailProject }> = ({
   project,
 }) => {
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
 
   if (!base) {
     return (

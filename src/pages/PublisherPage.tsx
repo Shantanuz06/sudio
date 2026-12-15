@@ -14,6 +14,10 @@ import {
   defaultPublishSettings,
   type PublishSettings,
 } from '../../shared/publish-settings'
+import {
+  emptyAppSettings,
+  type PublicAppSettings,
+} from '../../shared/settings'
 
 type SortKey = 'name' | 'duration' | 'size' | 'status' | 'date'
 
@@ -38,18 +42,21 @@ interface PublisherData {
   contacts: Contact[]
   publishJobs: PublishJob[]
   settings: PublishSettings
+  appSettings: PublicAppSettings
 }
 
 const fetchPublisherData = async (projectId: string): Promise<PublisherData> => {
-  const [project, jobs, publishes, contacts, publishJobs, settings] = await Promise.all([
-    api.getProject(projectId).catch(() => null),
-    api.listJobs(projectId).catch(() => []),
-    api.listPublishes(projectId).catch(() => []),
-    api.listContacts(projectId).catch(() => []),
-    api.listPublishJobs(projectId).catch(() => []),
-    api.getPublishSettings(projectId).catch(() => defaultPublishSettings(projectId)),
-  ])
-  return { project, jobs, publishes, contacts, publishJobs, settings }
+  const [project, jobs, publishes, contacts, publishJobs, settings, appSettings] =
+    await Promise.all([
+      api.getProject(projectId).catch(() => null),
+      api.listJobs(projectId).catch(() => []),
+      api.listPublishes(projectId).catch(() => []),
+      api.listContacts(projectId).catch(() => []),
+      api.listPublishJobs(projectId).catch(() => []),
+      api.getPublishSettings(projectId).catch(() => defaultPublishSettings(projectId)),
+      api.getSettings().catch(() => emptyAppSettings()),
+    ])
+  return { project, jobs, publishes, contacts, publishJobs, settings, appSettings }
 }
 
 const formatDate = (iso: string): string => {
@@ -128,6 +135,9 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const [compressProgress, setCompressProgress] = useState({ done: 0, total: 0 })
   const [savingFile, setSavingFile] = useState<string | null>(null)
   const [savingNumbers, setSavingNumbers] = useState(false)
+  const [appSettings, setAppSettings] = useState<PublicAppSettings>(emptyAppSettings)
+  const [templateId, setTemplateId] = useState('')
+  const [senderId, setSenderId] = useState('')
   const [templateName, setTemplateName] = useState(DEFAULT_TEMPLATE_NAME)
   const [language, setLanguage] = useState(DEFAULT_TEMPLATE_LANGUAGE)
   const [body, setBody] = useState('')
@@ -157,8 +167,23 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       setPublishes(data.publishes)
       setContacts(data.contacts)
       setPublishJobs(data.publishJobs)
-      setTemplateName(data.settings.templateName)
-      setLanguage(data.settings.language)
+      setAppSettings(data.appSettings)
+      const globalTemplate =
+        data.appSettings.templates.find((item) => item.id === data.appSettings.defaultTemplateId) ??
+        data.appSettings.templates[0]
+      const template =
+        data.appSettings.templates.find((item) => item.id === data.settings.templateId) ??
+        globalTemplate
+      const sender =
+        data.appSettings.senderNumbers.find((item) => item.id === data.settings.senderId) ??
+        data.appSettings.senderNumbers.find(
+          (item) => item.id === data.appSettings.defaultSenderId,
+        ) ??
+        data.appSettings.senderNumbers[0]
+      setTemplateId(template?.id ?? '')
+      setSenderId(sender?.id ?? '')
+      setTemplateName(data.settings.templateName || template?.name || DEFAULT_TEMPLATE_NAME)
+      setLanguage(data.settings.language || template?.language || DEFAULT_TEMPLATE_LANGUAGE)
       setBody(data.settings.body)
       setSettingsSaved(true)
       const completed = data.jobs.filter((job) => job.status === 'completed')
@@ -249,6 +274,10 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
   const selectedJob =
     completedJobs.find((job) => job.id === selectedJobId) ?? completedJobs[0] ?? null
   const outputs = selectedJob?.outputs ?? []
+  const selectedSender =
+    appSettings.senderNumbers.find((item) => item.id === senderId) ??
+    appSettings.senderNumbers.find((item) => item.id === appSettings.defaultSenderId) ??
+    appSettings.senderNumbers[0]
 
   useEffect(() => {
     compressRunRef.current += 1
@@ -429,6 +458,7 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       const response = await api.publish(project.id, {
         jobId: selectedJob.id,
         templateName: templateName || undefined,
+        from: selectedSender?.phone,
         language: language || undefined,
         messages: [{ fileName: output.fileName, to: draft.to, body: draft.body || body }],
       })
@@ -494,6 +524,8 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
       const job = await api.startPublishJob(project.id, {
         renderJobId: selectedJob.id,
         templateName: templateName || undefined,
+        senderId: selectedSender?.id,
+        from: selectedSender?.phone,
         language: language || undefined,
         body: body || undefined,
         contactIds: matchedContacts.map((contact) => contact.id),
@@ -726,10 +758,14 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
     setError(null)
     try {
       const saved = await api.savePublishSettings(projectId, {
+        templateId: templateId || null,
+        senderId: senderId || null,
         templateName,
         language,
         body,
       })
+      setTemplateId(saved.templateId ?? '')
+      setSenderId(saved.senderId ?? '')
       setTemplateName(saved.templateName)
       setLanguage(saved.language)
       setBody(saved.body)
@@ -930,7 +966,7 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
         </button>
         <div className="editor-title">
           <h2>{project.name}</h2>
-          <span className="format-chip">{project.kind === 'deepdaan' ? 'Deepdaan' : 'Custom Event'}</span>
+          <span className="format-chip">{project.kind === 'start-segment-tail' ? 'Start · Segment · Tail' : 'Custom Event'}</span>
         </div>
         <div className="header-actions">
           <input
@@ -1274,7 +1310,7 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
               <div>
                 <h3 className="card-title">Publish settings</h3>
                 <p className="card-subtitle">
-                  Saved per project. Sender number and API key are configured in <code>.env</code>.
+                  Saved per project. Manage templates and sender numbers in Settings.
                 </p>
               </div>
               <div className="card-header-actions">
@@ -1298,13 +1334,48 @@ export const PublisherPage: React.FC<{ projectId: string }> = ({ projectId }) =>
               <div className="field-grid">
                 <label className="field">
                   <span className="field-label">Template</span>
-                  <input
-                    value={templateName}
+                  <select
+                    value={templateId}
                     onChange={(event) => {
-                      setTemplateName(event.target.value)
+                      const nextId = event.target.value
+                      const next = appSettings.templates.find((item) => item.id === nextId)
+                      setTemplateId(nextId)
+                      if (next) {
+                        setTemplateName(next.name)
+                        setLanguage(next.language)
+                        setBody(next.body)
+                      }
                       setSettingsSaved(false)
                     }}
-                  />
+                  >
+                    {appSettings.templates.length === 0 ? (
+                      <option value="">No templates in Settings</option>
+                    ) : null}
+                    {appSettings.templates.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">Sender number</span>
+                  <select
+                    value={senderId}
+                    onChange={(event) => {
+                      setSenderId(event.target.value)
+                      setSettingsSaved(false)
+                    }}
+                  >
+                    {appSettings.senderNumbers.length === 0 ? (
+                      <option value="">No sender numbers in Settings</option>
+                    ) : null}
+                    {appSettings.senderNumbers.map((sender) => (
+                      <option key={sender.id} value={sender.id}>
+                        {sender.label} · {sender.phone}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="field">
                   <span className="field-label">Language</span>

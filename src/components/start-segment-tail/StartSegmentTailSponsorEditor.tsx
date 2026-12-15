@@ -2,23 +2,23 @@ import type React from 'react'
 import { FormField } from '../editor/FormField'
 import { TimeValueInput } from '../editor/TimeValueInput'
 import { CollapsibleField } from '../editor/CollapsibleField'
-import { createDeepdaanPhotoHold } from '../../../shared/deepdaan'
+import { createStartSegmentTailPhotoHold } from '../../../shared/start-segment-tail'
 import {
   getMediaById,
   getMediaMaxFrames,
-  type DeepdaanPhotoHold,
-  type DeepdaanProject,
-  type DeepdaanSponsor,
+  type StartSegmentTailPhotoHold,
+  type StartSegmentTailProject,
+  type StartSegmentTailSponsor,
   type MediaAsset,
 } from '../../../shared/project'
 import { MediaPicker } from './MediaPicker'
 
-export const DeepdaanSponsorEditor: React.FC<{
-  project: DeepdaanProject
-  sponsor: DeepdaanSponsor
+export const StartSegmentTailSponsorEditor: React.FC<{
+  project: StartSegmentTailProject
+  sponsor: StartSegmentTailSponsor
   index: number
   sponsorCount: number
-  onChange: (sponsor: DeepdaanSponsor) => void
+  onChange: (sponsor: StartSegmentTailSponsor) => void
   onRemove: () => void
   onMove: (direction: -1 | 1) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
@@ -36,23 +36,23 @@ export const DeepdaanSponsorEditor: React.FC<{
   capturePlayhead,
   seekPlayhead,
 }) => {
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
   const baseMax = getMediaMaxFrames(base, project.fps)
   const voiceMedia = getMediaById(
     project,
-    sponsor.audio?.mediaId ?? project.deepdaan.voice.mediaId,
+    sponsor.audio?.mediaId ?? project.startSegmentTail.voice.mediaId,
   )
   const voiceMax = getMediaMaxFrames(voiceMedia, project.fps)
   const audio = sponsor.audio ?? {
     trim: { startFrame: 0, endFrame: 0 },
-    volume: project.deepdaan.voice.volume,
+    volume: project.startSegmentTail.voice.volume,
   }
 
-  const patch = (value: Partial<DeepdaanSponsor>) => {
+  const patch = (value: Partial<StartSegmentTailSponsor>) => {
     onChange({ ...sponsor, ...value })
   }
 
-  const updateHold = (holdId: string, value: Partial<DeepdaanPhotoHold>) => {
+  const updateHold = (holdId: string, value: Partial<StartSegmentTailPhotoHold>) => {
     patch({
       photoHolds: sponsor.photoHolds.map((hold) =>
         hold.id === holdId ? { ...hold, ...value } : hold,
@@ -64,7 +64,7 @@ export const DeepdaanSponsorEditor: React.FC<{
     patch({
       photoHolds: [
         ...sponsor.photoHolds,
-        createDeepdaanPhotoHold(sponsor.segment, project.fps),
+        createStartSegmentTailPhotoHold(sponsor.segment, project.fps),
       ],
     })
   }
@@ -275,7 +275,7 @@ export const DeepdaanSponsorEditor: React.FC<{
               }
             >
               <option value="">
-                {project.deepdaan.voice.mediaId ? 'Use shared voice' : 'None'}
+                {project.startSegmentTail.voice.mediaId ? 'Use shared voice' : 'None'}
               </option>
               {project.media
                 .filter((media) => media.kind === 'audio')

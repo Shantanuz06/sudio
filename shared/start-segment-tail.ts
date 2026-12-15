@@ -5,43 +5,43 @@ import {
   getMediaById,
   getMediaMaxFrames,
   isFiniteNumber,
-  type DeepdaanAudio,
-  type DeepdaanConfig,
-  type DeepdaanPhotoHold,
-  type DeepdaanProject,
-  type DeepdaanRange,
-  type DeepdaanSponsor,
+  type StartSegmentTailAudio,
+  type StartSegmentTailConfig,
+  type StartSegmentTailPhotoHold,
+  type StartSegmentTailProject,
+  type StartSegmentTailRange,
+  type StartSegmentTailSponsor,
   type Id,
   type MediaAsset,
   type ValidationResult,
 } from './project'
 
-export interface DeepdaanIssue {
+export interface StartSegmentTailIssue {
   severity: 'fatal' | 'warning'
   message: string
 }
 
-export interface DeepdaanTimelineItem {
+export interface StartSegmentTailTimelineItem {
   id: string
   kind: 'head' | 'footage' | 'card' | 'tail'
   startFrame: number
   durationInFrames: number
   sourceStartFrame: number
-  hold?: DeepdaanPhotoHold
+  hold?: StartSegmentTailPhotoHold
 }
 
-export function createDeepdaanConfig(fps = DEFAULT_FPS): DeepdaanConfig {
+export function createStartSegmentTailConfig(fps = DEFAULT_FPS): StartSegmentTailConfig {
   return {
     head: { startFrame: 0, endFrame: 8 * fps },
     tail: { startFrame: 0, endFrame: 8 * fps },
-    cardLabel: 'Deepdaan',
+    cardLabel: 'Start · Segment · Tail',
     backgroundMusic: { volume: 0.12, loop: true },
     voice: { volume: 1 },
     sponsors: [],
   }
 }
 
-export function createDeepdaanSponsor(index: number, fps = DEFAULT_FPS): DeepdaanSponsor {
+export function createStartSegmentTailSponsor(index: number, fps = DEFAULT_FPS): StartSegmentTailSponsor {
   const startFrame = index * 5 * fps
   return {
     id: createId(),
@@ -54,10 +54,10 @@ export function createDeepdaanSponsor(index: number, fps = DEFAULT_FPS): Deepdaa
   }
 }
 
-export function createDeepdaanPhotoHold(
-  segment: DeepdaanRange,
+export function createStartSegmentTailPhotoHold(
+  segment: StartSegmentTailRange,
   fps = DEFAULT_FPS,
-): DeepdaanPhotoHold {
+): StartSegmentTailPhotoHold {
   const startFrame = Math.max(0, segment.startFrame)
   const endFrame = Math.min(
     Math.max(startFrame + 1, segment.endFrame),
@@ -104,19 +104,19 @@ export function sanitizeFileName(name: string): string {
     .slice(0, 60)
 }
 
-export function getDeepdaanSponsors(project: DeepdaanProject): DeepdaanSponsor[] {
-  return project.deepdaan.sponsors.filter((sponsor) => !sponsor.draft)
+export function getStartSegmentTailSponsors(project: StartSegmentTailProject): StartSegmentTailSponsor[] {
+  return project.startSegmentTail.sponsors.filter((sponsor) => !sponsor.draft)
 }
 
-export function getSelectedDeepdaanSponsor(
-  project: DeepdaanProject,
+export function getSelectedStartSegmentTailSponsor(
+  project: StartSegmentTailProject,
   sponsorId?: Id,
-): DeepdaanSponsor | undefined {
-  const sponsors = getDeepdaanSponsors(project)
+): StartSegmentTailSponsor | undefined {
+  const sponsors = getStartSegmentTailSponsors(project)
   return sponsors.find((sponsor) => sponsor.id === sponsorId) ?? sponsors[0]
 }
 
-function validHolds(sponsor: DeepdaanSponsor): DeepdaanPhotoHold[] {
+function validHolds(sponsor: StartSegmentTailSponsor): StartSegmentTailPhotoHold[] {
   if (sponsor.plain) {
     return []
   }
@@ -134,28 +134,28 @@ function validHolds(sponsor: DeepdaanSponsor): DeepdaanPhotoHold[] {
 
 function footprint(
   id: string,
-  kind: DeepdaanTimelineItem['kind'],
+  kind: StartSegmentTailTimelineItem['kind'],
   sourceStartFrame: number,
   durationInFrames: number,
-): DeepdaanTimelineItem | null {
+): StartSegmentTailTimelineItem | null {
   if (durationInFrames <= 0) {
     return null
   }
   return { id, kind, startFrame: 0, durationInFrames, sourceStartFrame }
 }
 
-export function buildDeepdaanTimeline(
-  project: DeepdaanProject,
+export function buildStartSegmentTailTimeline(
+  project: StartSegmentTailProject,
   sponsorId?: Id,
-): DeepdaanTimelineItem[] {
-  const sponsor = getSelectedDeepdaanSponsor(project, sponsorId)
+): StartSegmentTailTimelineItem[] {
+  const sponsor = getSelectedStartSegmentTailSponsor(project, sponsorId)
   if (!sponsor) {
     return []
   }
-  const { head, tail } = project.deepdaan
-  const items: DeepdaanTimelineItem[] = []
+  const { head, tail } = project.startSegmentTail
+  const items: StartSegmentTailTimelineItem[] = []
 
-  const add = (item: DeepdaanTimelineItem | null) => {
+  const add = (item: StartSegmentTailTimelineItem | null) => {
     if (!item) {
       return
     }
@@ -227,22 +227,22 @@ export function buildDeepdaanTimeline(
   return items
 }
 
-export function getDeepdaanDurationInFrames(
-  project: DeepdaanProject,
+export function getStartSegmentTailDurationInFrames(
+  project: StartSegmentTailProject,
   sponsorId?: Id,
 ): number {
-  return buildDeepdaanTimeline(project, sponsorId).reduce(
+  return buildStartSegmentTailTimeline(project, sponsorId).reduce(
     (total, item) => total + item.durationInFrames,
     0,
   )
 }
 
-export function resolveDeepdaanVoice(
-  project: DeepdaanProject,
-  sponsor: DeepdaanSponsor,
-): { media: MediaAsset; trim?: DeepdaanAudio['trim']; volume: number } | null {
+export function resolveStartSegmentTailVoice(
+  project: StartSegmentTailProject,
+  sponsor: StartSegmentTailSponsor,
+): { media: MediaAsset; trim?: StartSegmentTailAudio['trim']; volume: number } | null {
   const own = sponsor.audio
-  const mediaId = own?.mediaId ?? project.deepdaan.voice.mediaId
+  const mediaId = own?.mediaId ?? project.startSegmentTail.voice.mediaId
   const media = getMediaById(project, mediaId)
   if (!media) {
     return null
@@ -250,13 +250,13 @@ export function resolveDeepdaanVoice(
   return {
     media,
     trim: own?.trim,
-    volume: own?.volume ?? project.deepdaan.voice.volume,
+    volume: own?.volume ?? project.startSegmentTail.voice.volume,
   }
 }
 
 function rangeIssue(
   label: string,
-  range: DeepdaanRange,
+  range: StartSegmentTailRange,
   maxFrames: number | undefined,
   fps: number,
 ): string | null {
@@ -276,7 +276,7 @@ function rangeIssue(
 }
 
 function refIssue(
-  project: DeepdaanProject,
+  project: StartSegmentTailProject,
   mediaId: Id | undefined,
   kind: MediaAsset['kind'],
   label: string,
@@ -294,14 +294,14 @@ function refIssue(
   return null
 }
 
-export function getDeepdaanIssues(
-  project: DeepdaanProject,
+export function getStartSegmentTailIssues(
+  project: StartSegmentTailProject,
   options: { forRender?: boolean } = {},
-): DeepdaanIssue[] {
+): StartSegmentTailIssue[] {
   const forRender = options.forRender ?? false
-  const issues: DeepdaanIssue[] = []
-  const { deepdaan } = project
-  const base = getMediaById(project, deepdaan.baseVideoMediaId)
+  const issues: StartSegmentTailIssue[] = []
+  const { startSegmentTail } = project
+  const base = getMediaById(project, startSegmentTail.baseVideoMediaId)
   const maxFrames = base ? getMediaMaxFrames(base, project.fps) : undefined
 
   if (!base) {
@@ -313,22 +313,22 @@ export function getDeepdaanIssues(
     issues.push({ severity: 'fatal', message: 'The base video must be a video file.' })
   }
 
-  const headIssue = rangeIssue('The shared head', deepdaan.head, maxFrames, project.fps)
+  const headIssue = rangeIssue('The shared head', startSegmentTail.head, maxFrames, project.fps)
   if (headIssue) {
     issues.push({ severity: 'fatal', message: headIssue })
   }
-  const tailIssue = rangeIssue('The shared tail', deepdaan.tail, maxFrames, project.fps)
+  const tailIssue = rangeIssue('The shared tail', startSegmentTail.tail, maxFrames, project.fps)
   if (tailIssue) {
     issues.push({ severity: 'fatal', message: tailIssue })
   }
 
-  const logoIssue = refIssue(project, deepdaan.logoMediaId, 'image', 'The logo')
+  const logoIssue = refIssue(project, startSegmentTail.logoMediaId, 'image', 'The logo')
   if (logoIssue) {
     issues.push({ severity: 'fatal', message: logoIssue })
   }
   const cardBgIssue = refIssue(
     project,
-    deepdaan.cardBackgroundMediaId,
+    startSegmentTail.cardBackgroundMediaId,
     'video',
     'The card background',
   )
@@ -337,7 +337,7 @@ export function getDeepdaanIssues(
   }
   const musicIssue = refIssue(
     project,
-    deepdaan.backgroundMusic.mediaId,
+    startSegmentTail.backgroundMusic.mediaId,
     'audio',
     'The background music',
   )
@@ -346,7 +346,7 @@ export function getDeepdaanIssues(
   }
   const sharedVoiceIssue = refIssue(
     project,
-    deepdaan.voice.mediaId,
+    startSegmentTail.voice.mediaId,
     'audio',
     'The shared voice track',
   )
@@ -354,7 +354,7 @@ export function getDeepdaanIssues(
     issues.push({ severity: 'fatal', message: sharedVoiceIssue })
   }
 
-  const activeSponsors = deepdaan.sponsors.filter((sponsor) => !sponsor.draft)
+  const activeSponsors = startSegmentTail.sponsors.filter((sponsor) => !sponsor.draft)
   if (activeSponsors.length === 0) {
     issues.push({
       severity: forRender ? 'fatal' : 'warning',
@@ -363,7 +363,7 @@ export function getDeepdaanIssues(
   }
 
   let previousEnd: number | undefined
-  deepdaan.sponsors.forEach((sponsor, index) => {
+  startSegmentTail.sponsors.forEach((sponsor, index) => {
     if (sponsor.draft) {
       return
     }
@@ -447,7 +447,7 @@ export function getDeepdaanIssues(
       })
     }
 
-    const voiceMediaId = sponsor.audio?.mediaId ?? deepdaan.voice.mediaId
+    const voiceMediaId = sponsor.audio?.mediaId ?? startSegmentTail.voice.mediaId
     const voice = getMediaById(project, voiceMediaId)
     if (sponsor.audio?.mediaId) {
       const voiceIssue = refIssue(
@@ -487,11 +487,11 @@ export function getDeepdaanIssues(
   return issues
 }
 
-export function validateDeepdaanProject(
-  project: DeepdaanProject,
+export function validateStartSegmentTailProject(
+  project: StartSegmentTailProject,
   forRender = false,
 ): ValidationResult {
-  const errors = getDeepdaanIssues(project, { forRender })
+  const errors = getStartSegmentTailIssues(project, { forRender })
     .filter((issue) => issue.severity === 'fatal')
     .map((issue) => issue.message)
   return { valid: errors.length === 0, errors }

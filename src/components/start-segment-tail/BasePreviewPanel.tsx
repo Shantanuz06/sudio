@@ -2,18 +2,18 @@
 import type React from 'react'
 import { Player } from '@remotion/player'
 import type { PlayerRef } from '@remotion/player'
-import { DeepdaanBasePreview } from '../../engine/deepdaan/DeepdaanBasePreview'
+import { StartSegmentTailBasePreview } from '../../engine/start-segment-tail/StartSegmentTailBasePreview'
 import { TimeDisplay } from '../editor/TimeDisplay'
 import { BaseTimeline } from './BaseTimeline'
 import {
   getMediaMaxFrames,
   getMediaById,
   getProjectRenderDimensions,
-  type DeepdaanProject,
+  type StartSegmentTailProject,
 } from '../../../shared/project'
 
 export const BasePreviewPanel: React.FC<{
-  project: DeepdaanProject
+  project: StartSegmentTailProject
   playheadFrame: number
   onFrameUpdate: (frame: number) => void
   playerRef: React.RefObject<PlayerRef | null>
@@ -29,7 +29,7 @@ export const BasePreviewPanel: React.FC<{
   format,
   onFormatChange,
 }) => {
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
   const baseMax = getMediaMaxFrames(base, project.fps)
   const fallbackFrames = Math.round((base?.durationInSeconds ?? 30) * project.fps)
   const durationInFrames = Math.max(1, baseMax ?? fallbackFrames)
@@ -61,7 +61,7 @@ export const BasePreviewPanel: React.FC<{
       <div className="player-wrap">
         <Player
           ref={playerRef}
-          component={DeepdaanBasePreview}
+          component={StartSegmentTailBasePreview}
           inputProps={{ project }}
           durationInFrames={durationInFrames}
           compositionWidth={baseDimensions.width}

@@ -1,10 +1,10 @@
 ﻿import type React from 'react'
 import { formatClock } from '../../../shared/media'
-import { formatTimeInput } from '../../../shared/deepdaan'
-import { getMediaMaxFrames, getMediaById, type DeepdaanProject } from '../../../shared/project'
+import { formatTimeInput } from '../../../shared/start-segment-tail'
+import { getMediaMaxFrames, getMediaById, type StartSegmentTailProject } from '../../../shared/project'
 
 interface BaseTimelineProps {
-  project: DeepdaanProject
+  project: StartSegmentTailProject
   frame: number
   durationInFrames: number
   onSeek: (frame: number) => void
@@ -16,15 +16,15 @@ export const BaseTimeline: React.FC<BaseTimelineProps> = ({
   durationInFrames,
   onSeek,
 }) => {
-  const base = getMediaById(project, project.deepdaan.baseVideoMediaId)
+  const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
   const baseMax = getMediaMaxFrames(base, project.fps)
   const fps = project.fps
-  const headStart = project.deepdaan.head.startFrame
-  const headEnd = project.deepdaan.head.endFrame
-  const tailStart = project.deepdaan.tail.startFrame
-  const tailEnd = project.deepdaan.tail.endFrame
+  const headStart = project.startSegmentTail.head.startFrame
+  const headEnd = project.startSegmentTail.head.endFrame
+  const tailStart = project.startSegmentTail.tail.startFrame
+  const tailEnd = project.startSegmentTail.tail.endFrame
 
-  const sponsors = project.deepdaan.sponsors.filter((sponsor) => !sponsor.draft)
+  const sponsors = project.startSegmentTail.sponsors.filter((sponsor) => !sponsor.draft)
 
   const segments: Array<{
     id: string
@@ -35,7 +35,7 @@ export const BaseTimeline: React.FC<BaseTimelineProps> = ({
   }> = [
     {
       id: 'head',
-      label: 'Shared head',
+      label: 'Shared start',
       startFrame: headStart,
       endFrame: headEnd,
       kind: 'head',

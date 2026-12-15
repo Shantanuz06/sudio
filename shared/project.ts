@@ -127,7 +127,7 @@ export interface Theme {
   headingFontFamily: string
 }
 
-export type ProjectKind = 'segments' | 'deepdaan'
+export type ProjectKind = 'segments' | 'start-segment-tail'
 
 export interface ProjectBase {
   schemaVersion: 2
@@ -151,66 +151,66 @@ export interface SegmentProject extends ProjectBase {
   closing: ClosingSegment
 }
 
-export interface DeepdaanRange {
+export interface StartSegmentTailRange {
   startFrame: number
   endFrame: number
 }
 
-export interface DeepdaanPhotoHold extends DeepdaanRange {
+export interface StartSegmentTailPhotoHold extends StartSegmentTailRange {
   id: Id
   mediaId?: Id
   cardName: string
 }
 
-export interface DeepdaanAudioTrim {
+export interface StartSegmentTailAudioTrim {
   startFrame: number
   endFrame: number
 }
 
-export interface DeepdaanAudio {
+export interface StartSegmentTailAudio {
   mediaId?: Id
-  trim?: DeepdaanAudioTrim
+  trim?: StartSegmentTailAudioTrim
   volume: number
 }
 
-export interface DeepdaanBackgroundMusic {
+export interface StartSegmentTailBackgroundMusic {
   mediaId?: Id
   volume: number
   loop: boolean
 }
 
-export interface DeepdaanSponsor {
+export interface StartSegmentTailSponsor {
   id: Id
   name: string
-  segment: DeepdaanRange
-  photoHolds: DeepdaanPhotoHold[]
+  segment: StartSegmentTailRange
+  photoHolds: StartSegmentTailPhotoHold[]
   plain?: boolean
   draft?: boolean
   muteBaseAudio?: boolean
-  audio?: DeepdaanAudio
+  audio?: StartSegmentTailAudio
 }
 
-export interface DeepdaanConfig {
+export interface StartSegmentTailConfig {
   baseVideoMediaId?: Id
-  head: DeepdaanRange
-  tail: DeepdaanRange
+  head: StartSegmentTailRange
+  tail: StartSegmentTailRange
   logoMediaId?: Id
   cardBackgroundMediaId?: Id
   cardLabel: string
-  backgroundMusic: DeepdaanBackgroundMusic
+  backgroundMusic: StartSegmentTailBackgroundMusic
   voice: { mediaId?: Id; volume: number }
-  sponsors: DeepdaanSponsor[]
+  sponsors: StartSegmentTailSponsor[]
 }
 
-export interface DeepdaanProject extends ProjectBase {
-  kind: 'deepdaan'
-  deepdaan: DeepdaanConfig
+export interface StartSegmentTailProject extends ProjectBase {
+  kind: 'start-segment-tail'
+  startSegmentTail: StartSegmentTailConfig
 }
 
-export type Project = SegmentProject | DeepdaanProject
+export type Project = SegmentProject | StartSegmentTailProject
 
-export function isDeepdaanProject(project: Project | null | undefined): project is DeepdaanProject {
-  return Boolean(project && project.kind === 'deepdaan')
+export function isStartSegmentTailProject(project: Project | null | undefined): project is StartSegmentTailProject {
+  return Boolean(project && project.kind === 'start-segment-tail')
 }
 
 export function isSegmentProject(project: Project | null | undefined): project is SegmentProject {
@@ -292,9 +292,9 @@ export function getProjectRenderDimensions(
   project: Project,
   sponsorId?: Id,
 ): RenderDimensions {
-  if (project.kind === 'deepdaan') {
+  if (project.kind === 'start-segment-tail') {
     return (
-      getVideoDimensions(project, project.deepdaan.baseVideoMediaId) ?? {
+      getVideoDimensions(project, project.startSegmentTail.baseVideoMediaId) ?? {
         width: project.width,
         height: project.height,
       }

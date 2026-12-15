@@ -49,5 +49,12 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^8.3.6"
+  },
+  "allowScripts": {
+    "file:../../.api/apis/doubletick": true,
+    "esbuild@0.28.1": true,
+    "esbuild@0.27.7": true,
+    "fsevents@2.3.3": true,
+    "youtube-dl-exec@3.1.20": true
   }
 }

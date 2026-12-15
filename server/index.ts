@@ -10,6 +10,10 @@ import publishesRouter from './routes/publishes'
 import contactsRouter from './routes/contacts'
 import publishJobsRouter from './routes/publish-jobs'
 import publishSettingsRouter from './routes/publish-settings'
+import settingsRouter from './routes/settings'
+import commonMediaRouter from './routes/common-media'
+import authRouter from './routes/auth'
+import { requireAuth } from './auth'
 import { listAllJobs, listAllPublishJobs, saveJob, savePublishJob } from './store'
 
 ensureRuntimeDirs()
@@ -44,13 +48,17 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
 
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: 0 }))
-app.use('/renders', express.static(RENDER_DIR, { maxAge: 0 }))
+app.use('/api/auth', authRouter)
+app.use('/uploads', requireAuth, express.static(UPLOAD_DIR, { maxAge: 0 }))
+app.use('/renders', requireAuth, express.static(RENDER_DIR, { maxAge: 0 }))
+app.use('/api', requireAuth)
 app.use('/api/projects', projectsRouter)
 app.use('/api/projects', publishesRouter)
 app.use('/api/projects', contactsRouter)
 app.use('/api/projects', publishJobsRouter)
 app.use('/api/projects', publishSettingsRouter)
+app.use('/api/settings', settingsRouter)
+app.use('/api/common-media', commonMediaRouter)
 app.use('/api/renders', rendersRouter)
 
 app.use('/api', (_req, res) => {

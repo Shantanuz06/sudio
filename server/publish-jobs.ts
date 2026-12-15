@@ -5,8 +5,10 @@ import { normalizeContactName } from '../shared/contacts'
 import type { PublishJob, PublishJobItem, PublishJobRequest } from '../shared/publish-jobs'
 import type { PublishRecord } from '../shared/publish'
 import {
+  getAppSettings,
   getJob,
   getPublishJob,
+  getPublishSettings,
   listContactsByProject,
   listJobsByProject,
   saveContacts,
@@ -112,6 +114,14 @@ export function startPublishJob(project: Project, request: PublishJobRequest): P
 
   const now = nowIso()
   const defaultBody = request.body ?? ''
+  const appSettings = getAppSettings()
+  const projectSettings = getPublishSettings(project.id)
+  const senderId = request.senderId ?? projectSettings?.senderId
+  const sender =
+    appSettings.senderNumbers.find((item) => item.id === senderId) ??
+    appSettings.senderNumbers.find((item) => item.id === appSettings.defaultSenderId) ??
+    appSettings.senderNumbers[0]
+  const from = request.from || sender?.phone || doubleTickDefaults.from
   const items = buildItems(contacts, renderJob.outputs, defaultBody, now)
   const job: PublishJob = {
     id: createId(),
@@ -120,6 +130,8 @@ export function startPublishJob(project: Project, request: PublishJobRequest): P
     status: 'queued',
     templateName: request.templateName || doubleTickDefaults.templateName,
     language: request.language || doubleTickDefaults.templateLanguage,
+    from,
+    senderId: sender?.id,
     body: defaultBody,
     total: items.length,
     sent: 0,
@@ -243,6 +255,7 @@ async function processItem(
 
       const result = await sendTemplate({
         to: item.to,
+        from: job.from,
         mediaUrl,
         body: item.body,
         templateName: job.templateName,

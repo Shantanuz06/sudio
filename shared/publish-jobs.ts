@@ -25,6 +25,8 @@ export interface PublishJob {
   status: PublishJobStatus
   templateName: string
   language: string
+  from?: string
+  senderId?: Id
   body: string
   total: number
   sent: number
@@ -41,5 +43,7 @@ export interface PublishJobRequest {
   templateName?: string
   language?: string
   body?: string
+  from?: string
+  senderId?: Id
   contactIds?: Id[]
 }

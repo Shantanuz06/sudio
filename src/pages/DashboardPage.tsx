@@ -4,6 +4,10 @@ import { FORMAT_META, getFormatMeta } from '../../shared/formats'
 import type { Project } from '../../shared/project'
 import { api } from '../app/api'
 import { goTo } from '../app/useHashRoute'
+import { CommonMediaPanel } from '../components/dashboard/CommonMediaPanel'
+import { SettingsPanel } from '../components/dashboard/SettingsPanel'
+
+type DashboardTab = 'projects' | 'settings' | 'common-media'
 
 const formatDate = (iso: string): string => {
   const date = new Date(iso)
@@ -11,6 +15,7 @@ const formatDate = (iso: string): string => {
 }
 
 export const DashboardPage: React.FC = () => {
+  const [tab, setTab] = useState<DashboardTab>('projects')
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -102,17 +107,55 @@ export const DashboardPage: React.FC = () => {
             <span>By shantanuz06 </span>
           </div>
         </div>
-        <span className="badge">Internal</span>
+        <nav className="dashboard-tabs" aria-label="Dashboard sections">
+          <button
+            type="button"
+            className={`dashboard-tab${tab === 'projects' ? ' active' : ''}`}
+            onClick={() => setTab('projects')}
+          >
+            Projects
+          </button>
+          <button
+            type="button"
+            className={`dashboard-tab${tab === 'settings' ? ' active' : ''}`}
+            onClick={() => setTab('settings')}
+          >
+            Settings
+          </button>
+          <button
+            type="button"
+            className={`dashboard-tab${tab === 'common-media' ? ' active' : ''}`}
+            onClick={() => setTab('common-media')}
+          >
+            Common Media
+          </button>
+        </nav>
+        <div className="topbar-actions">
+          <span className="badge">Internal</span>
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => {
+              void api.logout().then(() => window.location.reload())
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       <main className="dashboard-main">
+        {tab === 'settings' ? <SettingsPanel /> : null}
+        {tab === 'common-media' ? <CommonMediaPanel /> : null}
+        {tab === 'projects' ? (
+          <>
         <section className="panel create-panel">
           <div className="panel-heading">
             <div>
               <h1>Create a video project</h1>
               <p>
-                {formatId === 'deepdaan'
-                  ? 'Cut one base video into a shared head, sponsor segments and a shared tail.'
+                {formatId === 'start-segment-tail'
+                  ? 'Cut one base video into a shared start, sponsor segments and a shared tail.'
                   : formatId === ''
                     ? 'Pick a format below, then name your project.'
                     : 'Choose an event format, then build the opening, sponsor segments and closing.'}
@@ -126,7 +169,7 @@ export const DashboardPage: React.FC = () => {
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Deepdaan sponsor greetings 2026"
+                placeholder="Start · Segment · Tail greetings 2026"
               />
             </label>
             <label className="field">
@@ -183,8 +226,8 @@ export const DashboardPage: React.FC = () => {
               {projects.map((project) => {
                 const format = getFormatMeta(project.formatId)
                 const sponsorCount =
-                  project.kind === 'deepdaan'
-                    ? project.deepdaan.sponsors.filter((sponsor) => !sponsor.draft).length
+                  project.kind === 'start-segment-tail'
+                    ? project.startSegmentTail.sponsors.filter((sponsor) => !sponsor.draft).length
                     : project.sponsors.length
                 return (
                   <article key={project.id} className="project-card">
@@ -230,6 +273,8 @@ export const DashboardPage: React.FC = () => {
             </div>
           )}
         </section>
+          </>
+        ) : null}
       </main>
     </div>
   )

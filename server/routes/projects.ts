@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Router } from 'express'
 import type { Project } from '../../shared/project'
 import { validateProject } from '../../shared/project'
-import { getDeepdaanIssues } from '../../shared/deepdaan'
+import { getStartSegmentTailIssues } from '../../shared/start-segment-tail'
 import { FORMAT_META, createProjectFromFormat } from '../../shared/formats'
 import { param } from '../http'
 import { RENDER_DIR, UPLOAD_DIR } from '../paths'
@@ -27,7 +27,8 @@ router.get('/', (_req, res) => {
 router.post('/', (req, res) => {
   const body = req.body as { name?: unknown; formatId?: unknown }
   const name = typeof body.name === 'string' ? body.name.trim() : ''
-  const formatId = typeof body.formatId === 'string' ? body.formatId : ''
+  const requestedFormatId = typeof body.formatId === 'string' ? body.formatId : ''
+  const formatId = requestedFormatId === 'deepdaan' ? 'start-segment-tail' : requestedFormatId
 
   if (!name) {
     res.status(400).json({ error: 'Project name is required.' })
@@ -158,16 +159,16 @@ router.put('/:id', (req, res) => {
   }
 
   const validation = validateProject(project)
-  const deepdaanErrors =
-    project.kind === 'deepdaan'
-      ? getDeepdaanIssues(project)
+  const startSegmentTailErrors =
+    project.kind === 'start-segment-tail'
+      ? getStartSegmentTailIssues(project)
           .filter((issue) => issue.severity === 'fatal')
           .map((issue) => issue.message)
       : []
-  if (!validation.valid || deepdaanErrors.length > 0) {
+  if (!validation.valid || startSegmentTailErrors.length > 0) {
     res.status(400).json({
       error: 'Project is not valid.',
-      details: [...validation.errors, ...deepdaanErrors],
+      details: [...validation.errors, ...startSegmentTailErrors],
     })
     return
   }

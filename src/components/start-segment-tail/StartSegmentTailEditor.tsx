@@ -3,20 +3,20 @@ import type React from 'react'
 import { Player } from '@remotion/player'
 import type { PlayerRef } from '@remotion/player'
 import {
-  buildDeepdaanTimeline,
-  createDeepdaanSponsor,
-  getDeepdaanDurationInFrames,
-  getDeepdaanIssues,
-  getDeepdaanSponsors,
-} from '../../../shared/deepdaan'
+  buildStartSegmentTailTimeline,
+  createStartSegmentTailSponsor,
+  getStartSegmentTailDurationInFrames,
+  getStartSegmentTailIssues,
+  getStartSegmentTailSponsors,
+} from '../../../shared/start-segment-tail'
 import type { RenderJob, RenderMode } from '../../../shared/jobs'
 import { formatClock } from '../../../shared/media'
 import {
   getMediaMaxFrames,
   getProjectRenderDimensions,
-  type DeepdaanConfig,
-  type DeepdaanProject,
-  type DeepdaanSponsor,
+  type StartSegmentTailConfig,
+  type StartSegmentTailProject,
+  type StartSegmentTailSponsor,
   type MediaAsset,
 } from '../../../shared/project'
 import { FormField } from '../editor/FormField'
@@ -25,15 +25,16 @@ import { RenderPanel } from '../editor/RenderPanel'
 import { TimeDisplay } from '../editor/TimeDisplay'
 import { TimeValueInput } from '../editor/TimeValueInput'
 import { VideoComposition } from '../../engine/VideoComposition'
-import { DeepdaanSponsorEditor } from './DeepdaanSponsorEditor'
+import { StartSegmentTailSponsorEditor } from './StartSegmentTailSponsorEditor'
 import { BasePreviewPanel } from './BasePreviewPanel'
 import { MediaPicker } from './MediaPicker'
 
-export const DeepdaanEditor: React.FC<{
-  project: DeepdaanProject
-  onChangeConfig: (config: DeepdaanConfig) => void
+export const StartSegmentTailEditor: React.FC<{
+  project: StartSegmentTailProject
+  onChangeConfig: (config: StartSegmentTailConfig) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
   onImportUrl?: (url: string) => Promise<MediaAsset>
+  onAttachCommon?: (mediaId: string) => Promise<MediaAsset>
   uploading: boolean
   onUploadFiles: (files: File[]) => Promise<void>
   mediaError?: string | null
@@ -46,6 +47,7 @@ export const DeepdaanEditor: React.FC<{
   onChangeConfig,
   onUploadFile,
   onImportUrl,
+  onAttachCommon,
   uploading,
   onUploadFiles,
   mediaError,
@@ -59,25 +61,25 @@ export const DeepdaanEditor: React.FC<{
   const [previewMode, setPreviewMode] = useState<'base' | 'composed'>('base')
   const [baseFrame, setBaseFrame] = useState(0)
   const basePlayerRef = useRef<PlayerRef>(null)
-  const config = project.deepdaan
-  const baseMedia = project.deepdaan.baseVideoMediaId
+  const config = project.startSegmentTail
+  const baseMedia = project.startSegmentTail.baseVideoMediaId
     ? project.media.find(
-        (media) => media.id === project.deepdaan.baseVideoMediaId && media.kind === 'video',
+        (media) => media.id === project.startSegmentTail.baseVideoMediaId && media.kind === 'video',
       )
     : undefined
   const baseMax = getMediaMaxFrames(baseMedia, project.fps)
-  const activeSponsors = getDeepdaanSponsors(project)
+  const activeSponsors = getStartSegmentTailSponsors(project)
   const activeSponsor =
     activeSponsors.find((sponsor) => sponsor.id === previewSponsorId) ??
     activeSponsors[0]
   const timeline = activeSponsor
-    ? buildDeepdaanTimeline(project, activeSponsor.id)
+    ? buildStartSegmentTailTimeline(project, activeSponsor.id)
     : []
   const duration = activeSponsor
-    ? getDeepdaanDurationInFrames(project, activeSponsor.id)
+    ? getStartSegmentTailDurationInFrames(project, activeSponsor.id)
     : 0
   const outputDimensions = getProjectRenderDimensions(project, activeSponsor?.id)
-  const issues = getDeepdaanIssues(project, { forRender: true })
+  const issues = getStartSegmentTailIssues(project, { forRender: true })
   const fatal = issues.filter((issue) => issue.severity === 'fatal')
   const warnings = issues.filter((issue) => issue.severity === 'warning')
   const blockedReason =
@@ -111,11 +113,11 @@ export const DeepdaanEditor: React.FC<{
     }
   }, [previewMode, activeSponsor?.id])
 
-  const patch = (value: Partial<DeepdaanConfig>) => {
+  const patch = (value: Partial<StartSegmentTailConfig>) => {
     onChangeConfig({ ...config, ...value })
   }
 
-  const updateSponsor = (index: number, sponsor: DeepdaanSponsor) => {
+  const updateSponsor = (index: number, sponsor: StartSegmentTailSponsor) => {
     patch({
       sponsors: config.sponsors.map((item, itemIndex) =>
         itemIndex === index ? sponsor : item,
@@ -124,7 +126,7 @@ export const DeepdaanEditor: React.FC<{
   }
 
   const addSponsor = () => {
-    const sponsor = createDeepdaanSponsor(config.sponsors.length, project.fps)
+    const sponsor = createStartSegmentTailSponsor(config.sponsors.length, project.fps)
     const last = config.sponsors[config.sponsors.length - 1]
     const startFrame = last ? last.segment.endFrame : config.head.endFrame
     patch({
@@ -172,9 +174,9 @@ export const DeepdaanEditor: React.FC<{
       <section className="card">
         <div className="card-header">
           <div>
-            <h3 className="card-title">Deepdaan setup</h3>
+            <h3 className="card-title">Start · Segment · Tail setup</h3>
             <p className="card-subtitle">
-              Every sponsor video is cut from one base video with a shared head and tail.
+              Every sponsor video is cut from one base video with a shared start and tail.
             </p>
           </div>
         </div>
@@ -193,17 +195,17 @@ export const DeepdaanEditor: React.FC<{
             <FormField label="Card label" hint="Shown above the sponsor name on photo cards.">
               <input
                 value={config.cardLabel}
-                placeholder="Deepdaan"
+                placeholder="Start · Segment · Tail"
                 onChange={(event) => patch({ cardLabel: event.target.value })}
               />
             </FormField>
           </div>
 
           <div className="subsection">
-            <span className="field-label">Shared head and tail</span>
+            <span className="field-label">Shared start and tail</span>
             <div className="field-grid">
               <FormField
-                label="Head start"
+                label="Start from"
                 hint={baseMax ? `Base: ${(baseMax / project.fps).toFixed(1)}s` : undefined}
               >
                 <TimeValueInput
@@ -217,7 +219,7 @@ export const DeepdaanEditor: React.FC<{
                   onSeekPlayhead={seekBasePlayhead}
                 />
               </FormField>
-              <FormField label="Head end">
+              <FormField label="Start until">
                 <TimeValueInput
                   valueFrame={config.head.endFrame}
                   fps={project.fps}
@@ -366,6 +368,7 @@ export const DeepdaanEditor: React.FC<{
         uploading={uploading}
         onUploadFiles={onUploadFiles}
         onImportUrl={onImportUrl}
+        onAttachCommon={onAttachCommon}
         error={mediaError ?? undefined}
       />
 
@@ -389,7 +392,7 @@ export const DeepdaanEditor: React.FC<{
         </section>
       ) : (
         config.sponsors.map((sponsor, index) => (
-          <DeepdaanSponsorEditor
+          <StartSegmentTailSponsorEditor
             key={sponsor.id}
             project={project}
             sponsor={sponsor}
@@ -441,7 +444,7 @@ export const DeepdaanEditor: React.FC<{
           <div className="card-header">
             <div>
               <h3 className="card-title">Preview</h3>
-              <p className="card-subtitle">Shared head + sponsor + shared tail</p>
+              <p className="card-subtitle">Shared start + sponsor + shared tail</p>
             </div>
           </div>
           <div className="card-body">
@@ -566,7 +569,7 @@ export const DeepdaanEditor: React.FC<{
                         {item.kind === 'card'
                           ? item.hold?.cardName || 'Name card'
                           : item.kind === 'head'
-                            ? 'Shared head'
+                            ? 'Shared start'
                             : item.kind === 'tail'
                               ? 'Shared tail'
                               : 'Base footage'}

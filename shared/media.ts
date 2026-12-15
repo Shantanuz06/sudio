@@ -7,12 +7,29 @@ export function resolveMediaUrl(url: string, baseUrl: string): string {
   return new URL(url, baseUrl).toString()
 }
 
-export function hydrateProjectForRender(project: Project, baseUrl: string): Project {
+const withAccessToken = (url: string, accessToken?: string): string => {
+  if (!accessToken) {
+    return url
+  }
+  try {
+    const parsed = new URL(url)
+    parsed.searchParams.set('access', accessToken)
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+export function hydrateProjectForRender(
+  project: Project,
+  baseUrl: string,
+  accessToken?: string,
+): Project {
   return {
     ...project,
     media: project.media.map((media) => ({
       ...media,
-      url: resolveMediaUrl(media.url, baseUrl),
+      url: withAccessToken(resolveMediaUrl(media.url, baseUrl), accessToken),
     })),
   }
 }

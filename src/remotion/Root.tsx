@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Composition } from 'remotion'
-import { getDeepdaanDurationInFrames } from '../../shared/deepdaan'
+import { getStartSegmentTailDurationInFrames } from '../../shared/start-segment-tail'
 import { createProjectFromFormat } from '../../shared/formats'
 import {
   getProjectRenderDimensions,
@@ -13,8 +13,8 @@ import { VideoComposition } from '../engine/VideoComposition'
 const defaultProject = createProjectFromFormat('Untitled Project', 'custom')
 
 const projectDuration = (project: Project, sponsorId?: Id): number =>
-  project.kind === 'deepdaan'
-    ? getDeepdaanDurationInFrames(project, sponsorId)
+  project.kind === 'start-segment-tail'
+    ? getStartSegmentTailDurationInFrames(project, sponsorId)
     : getTotalDurationInFrames(project)
 
 export const RemotionRoot: React.FC = () => {

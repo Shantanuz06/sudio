@@ -10,6 +10,11 @@ import type {
 } from '../../shared/contacts'
 import type { PublishJob, PublishJobRequest } from '../../shared/publish-jobs'
 import type { PublishSettings, PublishSettingsInput } from '../../shared/publish-settings'
+import type { AuthStatus } from '../../shared/auth'
+import type {
+  AppSettingsInput,
+  PublicAppSettings,
+} from '../../shared/settings'
 
 interface ApiErrorBody {
   error?: string
@@ -20,6 +25,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   const body = (await response.json().catch(() => ({}))) as T & ApiErrorBody
   if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new Event('sudio:unauthorized'))
+    }
     const details = Array.isArray(body.details) ? ` ${body.details.join(' ')}` : ''
     throw new Error(`${body.error ?? `Request failed (${response.status})`}${details}`)
   }
@@ -35,6 +43,55 @@ const contactImportForm = (file: File): FormData => {
 }
 
 export const api = {
+  getAuthStatus: (): Promise<AuthStatus> => request('/api/auth/status'),
+
+  login: (password: string): Promise<AuthStatus> =>
+    request('/api/auth/login', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ password }),
+    }),
+
+  logout: (): Promise<{ ok: boolean }> =>
+    request('/api/auth/logout', { method: 'POST' }),
+
+  getSettings: (): Promise<PublicAppSettings> => request('/api/settings'),
+
+  saveSettings: (input: AppSettingsInput): Promise<PublicAppSettings> =>
+    request('/api/settings', {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(input),
+    }),
+
+  listCommonMedia: (): Promise<MediaAsset[]> => request('/api/common-media'),
+
+  uploadCommonMedia: (file: File): Promise<MediaAsset> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request('/api/common-media', { method: 'POST', body: formData })
+  },
+
+  importCommonMediaFromUrl: (url: string): Promise<MediaAsset> =>
+    request('/api/common-media/import', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ url }),
+    }),
+
+  deleteCommonMedia: (mediaId: string): Promise<{ ok: boolean }> =>
+    request(`/api/common-media/${encodeURIComponent(mediaId)}`, { method: 'DELETE' }),
+
+  attachCommonMedia: (
+    projectId: string,
+    mediaId: string,
+  ): Promise<{ asset: MediaAsset; project: Project }> =>
+    request(`/api/common-media/${encodeURIComponent(mediaId)}/attach`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ projectId }),
+    }),
+
   listProjects: (): Promise<Project[]> => request('/api/projects'),
 
   createProject: (name: string, formatId: string): Promise<Project> =>

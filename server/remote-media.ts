@@ -118,11 +118,11 @@ const findDownloadedVideo = (projectDir: string, prefix: string): string | undef
 }
 
 export async function importMediaFromUrl(
-  projectId: string,
+  namespace: string,
   rawUrl: string,
 ): Promise<MediaAsset> {
   const url = validateUrl(rawUrl.trim())
-  const projectDir = path.join(UPLOAD_DIR, projectId)
+  const projectDir = path.join(UPLOAD_DIR, namespace)
   fs.mkdirSync(projectDir, { recursive: true })
 
   const prefix = randomUUID()
@@ -184,7 +184,7 @@ export async function importMediaFromUrl(
       id: prefix,
       kind: 'video',
       fileName,
-      url: `/uploads/${projectId}/${storedFileName}`,
+      url: `/uploads/${namespace}/${storedFileName}`,
       mimeType: MIME_TYPES[extension] ?? 'video/mp4',
       sizeBytes: stat.size,
       durationInSeconds: metadata.durationInSeconds,

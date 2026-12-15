@@ -11,8 +11,8 @@ import {
 } from 'remotion'
 import {
   getMediaById,
-  type DeepdaanPhotoHold,
-  type DeepdaanProject,
+  type StartSegmentTailPhotoHold,
+  type StartSegmentTailProject,
 } from '../../../shared/project'
 
 const GOLD = '#ffd76a'
@@ -21,16 +21,16 @@ const TEAL = '#2de2c5'
 const ORANGE = '#ff8a3d'
 const DISPLAY = "'Segoe UI', 'Trebuchet MS', Arial, sans-serif"
 
-export const DeepdaanPhotoCard: React.FC<{
-  project: DeepdaanProject
-  hold: DeepdaanPhotoHold
+export const StartSegmentTailPhotoCard: React.FC<{
+  project: StartSegmentTailProject
+  hold: StartSegmentTailPhotoHold
 }> = ({ project, hold }) => {
   const frame = useCurrentFrame()
   const { width, height, fps } = useVideoConfig()
   const photo = getMediaById(project, hold.mediaId)
-  const cardBg = getMediaById(project, project.deepdaan.cardBackgroundMediaId)
-  const name = hold.cardName.trim() || 'Deepdaan'
-  const label = project.deepdaan.cardLabel.trim() || 'Deepdaan'
+  const cardBg = getMediaById(project, project.startSegmentTail.cardBackgroundMediaId)
+  const name = hold.cardName.trim() || 'StartSegmentTail'
+  const label = project.startSegmentTail.cardLabel.trim() || 'StartSegmentTail'
   const hasPhoto = Boolean(photo)
 
   const aspectRatio = width / height

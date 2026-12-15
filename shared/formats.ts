@@ -1,4 +1,4 @@
-﻿import { createDeepdaanConfig } from './deepdaan'
+﻿import { createStartSegmentTailConfig } from './start-segment-tail'
 import {
   DEFAULT_FPS,
   DEFAULT_HEIGHT,
@@ -33,9 +33,9 @@ const commonMessage = 'Thank you for being part of our celebration.'
 
 export const FORMAT_META: FormatMeta[] = [
   {
-    id: 'deepdaan',
-    name: 'Deepdaan',
-    description: 'Landscape sponsor videos cut from one base video with photo cards.',
+    id: 'start-segment-tail',
+    name: 'Start · Segment · Tail',
+    description: 'Cut one base video into a shared start, per-segment middle and shared tail.',
     fields: [],
     theme: {
       background: '#1a0624',
@@ -47,9 +47,9 @@ export const FORMAT_META: FormatMeta[] = [
     },
     defaultFormatProps: {},
     defaults: {
-      opening: { title: 'Deepdaan', subtitle: 'Hare Krishna' },
+      opening: { title: 'Start · Segment · Tail', subtitle: 'One base video, many segments' },
       sponsor: { message: 'With gratitude' },
-      closing: { title: 'Dhanyavad', subtitle: 'Hare Krishna' },
+      closing: { title: 'Thank You', subtitle: 'We appreciate your support' },
     },
   },
   {
@@ -85,16 +85,20 @@ export const FORMAT_META: FormatMeta[] = [
 ]
 
 export function getFormatMeta(formatId: string): FormatMeta {
-  return FORMAT_META.find((format) => format.id === formatId) ?? FORMAT_META[FORMAT_META.length - 1]
+  const normalizedId = formatId === 'deepdaan' ? 'start-segment-tail' : formatId
+  return (
+    FORMAT_META.find((format) => format.id === normalizedId) ??
+    FORMAT_META[FORMAT_META.length - 1]
+  )
 }
 
 export function createProjectFromFormat(name: string, formatId: string): Project {
   const meta = getFormatMeta(formatId)
   const now = nowIso()
-  if (meta.id === 'deepdaan') {
+  if (meta.id === 'start-segment-tail') {
     return {
       schemaVersion: PROJECT_SCHEMA_VERSION,
-      kind: 'deepdaan',
+      kind: 'start-segment-tail',
       id: createId(),
       name: name.trim() || `Untitled ${meta.name}`,
       formatId: meta.id,
@@ -103,7 +107,7 @@ export function createProjectFromFormat(name: string, formatId: string): Project
       height: DEFAULT_HEIGHT,
       theme: { ...meta.theme },
       media: [],
-      deepdaan: createDeepdaanConfig(DEFAULT_FPS),
+      startSegmentTail: createStartSegmentTailConfig(DEFAULT_FPS),
       createdAt: now,
       updatedAt: now,
     }
