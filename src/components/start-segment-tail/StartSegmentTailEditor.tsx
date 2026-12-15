@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { Player } from '@remotion/player'
 import type { PlayerRef } from '@remotion/player'
@@ -68,6 +68,20 @@ export const StartSegmentTailEditor: React.FC<{
       )
     : undefined
   const baseMax = getMediaMaxFrames(baseMedia, project.fps)
+  const [editedBlankSponsor, setEditedBlankSponsor] =
+    useState<StartSegmentTailSponsor | null>(null)
+  const derivedBlankSponsor = useMemo(() => {
+    const last = config.sponsors[config.sponsors.length - 1]
+    return {
+      ...createStartSegmentTailSponsor(config.sponsors.length, project.fps),
+      name: '',
+      segment: {
+        startFrame: last ? last.segment.endFrame : config.head.endFrame,
+        endFrame: 0,
+      },
+    }
+  }, [config.head.endFrame, config.sponsors, project.fps])
+  const blankSponsor = editedBlankSponsor ?? derivedBlankSponsor
   const activeSponsors = getStartSegmentTailSponsors(project)
   const activeSponsor =
     activeSponsors.find((sponsor) => sponsor.id === previewSponsorId) ??
@@ -125,23 +139,39 @@ export const StartSegmentTailEditor: React.FC<{
     })
   }
 
-  const addSponsor = () => {
-    const sponsor = createStartSegmentTailSponsor(config.sponsors.length, project.fps)
-    const last = config.sponsors[config.sponsors.length - 1]
-    const startFrame = last ? last.segment.endFrame : config.head.endFrame
+  const updateBaseVideo = (baseVideoMediaId?: string, asset?: MediaAsset) => {
+    const media =
+      asset ??
+      project.media.find(
+        (item) => item.id === baseVideoMediaId && item.kind === 'video',
+      )
+    const nextBaseMax = getMediaMaxFrames(media, project.fps)
+    if (nextBaseMax === undefined) {
+      patch({ baseVideoMediaId })
+      return
+    }
     patch({
-      sponsors: [
-        ...config.sponsors,
-        {
-          ...sponsor,
-          name: '',
-          segment: {
-            startFrame,
-            endFrame: startFrame + Math.round(5 * project.fps),
-          },
-        },
-      ],
+      baseVideoMediaId,
+      tail: {
+        ...config.tail,
+        endFrame: nextBaseMax,
+        startFrame: Math.min(config.tail.startFrame, Math.max(0, nextBaseMax - 1)),
+      },
     })
+  }
+
+  const updateBlankSponsor = (sponsor: StartSegmentTailSponsor) => {
+    const { startFrame, endFrame } = sponsor.segment
+    if (
+      Number.isFinite(startFrame) &&
+      Number.isFinite(endFrame) &&
+      endFrame > startFrame
+    ) {
+      patch({ sponsors: [...config.sponsors, sponsor] })
+      setEditedBlankSponsor(null)
+      return
+    }
+    setEditedBlankSponsor(sponsor)
   }
 
   const removeSponsor = (index: number) => {
@@ -187,7 +217,7 @@ export const StartSegmentTailEditor: React.FC<{
               kind="video"
               label="Base video"
               value={config.baseVideoMediaId}
-              onChange={(baseVideoMediaId) => patch({ baseVideoMediaId })}
+              onChange={updateBaseVideo}
               onUploadFile={onUploadFile}
               onImportUrl={onImportUrl}
               noneLabel="Choose the base video"
@@ -244,7 +274,10 @@ export const StartSegmentTailEditor: React.FC<{
                   onSeekPlayhead={seekBasePlayhead}
                 />
               </FormField>
-              <FormField label="Tail end">
+              <FormField
+                label="Tail end"
+                hint={baseMax ? 'Defaults to the base video length.' : undefined}
+              >
                 <TimeValueInput
                   valueFrame={config.tail.endFrame}
                   fps={project.fps}
@@ -376,37 +409,42 @@ export const StartSegmentTailEditor: React.FC<{
         <h2>
           Sponsors <span className="count">{config.sponsors.length}</span>
         </h2>
-        <button type="button" className="btn small primary" onClick={addSponsor}>
-          + Add sponsor
-        </button>
       </div>
+      <p className="field-hint">
+        Fill in a sponsor's Video part end to add it. The next blank card appears
+        automatically.
+      </p>
 
-      {config.sponsors.length === 0 ? (
-        <section className="card">
-          <div className="card-body">
-            <p className="empty">
-              Add a sponsor to cut one video part from the base video. Each active sponsor
-              becomes one MP4 named after the sponsor.
-            </p>
-          </div>
-        </section>
-      ) : (
-        config.sponsors.map((sponsor, index) => (
-          <StartSegmentTailSponsorEditor
-            key={sponsor.id}
-            project={project}
-            sponsor={sponsor}
-            index={index}
-            sponsorCount={config.sponsors.length}
-            onChange={(value) => updateSponsor(index, value)}
-            onRemove={() => removeSponsor(index)}
-            onMove={(direction) => moveSponsor(index, direction)}
-            onUploadFile={onUploadFile}
-            capturePlayhead={() => capturePlayheadFrame()}
-            seekPlayhead={seekBasePlayhead}
-          />
-        ))
-      )}
+      {config.sponsors.map((sponsor, index) => (
+        <StartSegmentTailSponsorEditor
+          key={sponsor.id}
+          project={project}
+          sponsor={sponsor}
+          index={index}
+          sponsorCount={config.sponsors.length}
+          onChange={(value) => updateSponsor(index, value)}
+          onRemove={() => removeSponsor(index)}
+          onMove={(direction) => moveSponsor(index, direction)}
+          onUploadFile={onUploadFile}
+          capturePlayhead={() => capturePlayheadFrame()}
+          seekPlayhead={seekBasePlayhead}
+        />
+      ))}
+
+      <StartSegmentTailSponsorEditor
+        key={blankSponsor.id}
+        project={project}
+        sponsor={blankSponsor}
+        index={config.sponsors.length}
+        sponsorCount={config.sponsors.length}
+        isPlaceholder
+        onChange={updateBlankSponsor}
+        onRemove={() => undefined}
+        onMove={() => undefined}
+        onUploadFile={onUploadFile}
+        capturePlayhead={() => capturePlayheadFrame()}
+        seekPlayhead={seekBasePlayhead}
+      />
 
       <section className="card">
         <div className="card-header">

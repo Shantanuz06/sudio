@@ -19,7 +19,7 @@ export const MediaPicker: React.FC<{
   kind: MediaKind
   label: string
   value?: string
-  onChange: (mediaId: string | undefined) => void
+  onChange: (mediaId: string | undefined, asset?: MediaAsset) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
   onImportUrl?: (url: string) => Promise<MediaAsset>
   allowNone?: boolean
@@ -52,7 +52,7 @@ export const MediaPicker: React.FC<{
         setError(`Choose a ${kind} file.`)
         return
       }
-      onChange(asset.id)
+      onChange(asset.id, asset)
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : 'Upload failed.')
     } finally {
@@ -65,7 +65,10 @@ export const MediaPicker: React.FC<{
       <FormField label={label} hint={hint}>
         <select
           value={value ?? ''}
-          onChange={(event) => onChange(event.target.value || undefined)}
+          onChange={(event) => {
+            const mediaId = event.target.value || undefined
+            onChange(mediaId, options.find((media) => media.id === mediaId))
+          }}
         >
           {allowNone ? <option value="">{noneLabel}</option> : null}
           {options.map((media) => (
@@ -107,7 +110,7 @@ export const MediaPicker: React.FC<{
               return
             }
             setError(null)
-            onChange(asset.id)
+            onChange(asset.id, asset)
           }}
         />
       ) : null}

@@ -18,6 +18,7 @@ export const StartSegmentTailSponsorEditor: React.FC<{
   sponsor: StartSegmentTailSponsor
   index: number
   sponsorCount: number
+  isPlaceholder?: boolean
   onChange: (sponsor: StartSegmentTailSponsor) => void
   onRemove: () => void
   onMove: (direction: -1 | 1) => void
@@ -29,6 +30,7 @@ export const StartSegmentTailSponsorEditor: React.FC<{
   sponsor,
   index,
   sponsorCount,
+  isPlaceholder = false,
   onChange,
   onRemove,
   onMove,
@@ -70,41 +72,45 @@ export const StartSegmentTailSponsorEditor: React.FC<{
   }
 
   return (
-    <section className="card segment-card">
+    <section className={`card segment-card${isPlaceholder ? ' placeholder' : ''}`}>
       <div className="card-header">
         <div>
           <h3 className="card-title">
-            Sponsor {index + 1}
-            {sponsor.name ? ` · ${sponsor.name}` : ''}
+            {isPlaceholder
+              ? 'New sponsor'
+              : `Sponsor ${index + 1}${sponsor.name ? ` · ${sponsor.name}` : ''}`}
           </h3>
           <p className="card-subtitle">
-            {((sponsor.segment.endFrame - sponsor.segment.startFrame) / project.fps).toFixed(1)}s
-            {' · '}output {index + 1}.mp4
+            {isPlaceholder
+              ? 'Set Video part end to create this sponsor.'
+              : `${((sponsor.segment.endFrame - sponsor.segment.startFrame) / project.fps).toFixed(1)}s · output ${index + 1}.mp4`}
           </p>
         </div>
-        <div className="button-row">
-          <button
-            type="button"
-            className="btn small ghost"
-            onClick={() => onMove(-1)}
-            disabled={index === 0}
-            title="Move up"
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            className="btn small ghost"
-            onClick={() => onMove(1)}
-            disabled={index === sponsorCount - 1}
-            title="Move down"
-          >
-            ↓
-          </button>
-          <button type="button" className="btn small danger" onClick={onRemove}>
-            Remove
-          </button>
-        </div>
+        {isPlaceholder ? null : (
+          <div className="button-row">
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => onMove(-1)}
+              disabled={index === 0}
+              title="Move up"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => onMove(1)}
+              disabled={index === sponsorCount - 1}
+              title="Move down"
+            >
+              ↓
+            </button>
+            <button type="button" className="btn small danger" onClick={onRemove}>
+              Remove
+            </button>
+          </div>
+        )}
       </div>
       <div className="card-body">
         <div className="field-grid">
@@ -130,12 +136,15 @@ export const StartSegmentTailSponsorEditor: React.FC<{
               onSeekPlayhead={seekPlayhead}
             />
           </FormField>
-          <FormField label="Video part end">
+          <FormField
+            label="Video part end"
+            hint={isPlaceholder ? 'Set this to create the sponsor.' : undefined}
+          >
             <TimeValueInput
               valueFrame={sponsor.segment.endFrame}
               fps={project.fps}
               maxFrame={baseMax}
-              minFrame={sponsor.segment.startFrame + 1}
+              minFrame={isPlaceholder ? 0 : sponsor.segment.startFrame + 1}
               onChange={(endFrame) =>
                 patch({ segment: { ...sponsor.segment, endFrame } })
               }
@@ -145,34 +154,37 @@ export const StartSegmentTailSponsorEditor: React.FC<{
           </FormField>
         </div>
 
-        <div className="button-row checkbox-row">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={sponsor.draft ?? false}
-              onChange={(event) => patch({ draft: event.target.checked })}
-            />
-            Draft (skip in preview and render)
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={sponsor.plain ?? false}
-              onChange={(event) => patch({ plain: event.target.checked })}
-            />
-            Plain footage (ignore photo cards)
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={sponsor.muteBaseAudio ?? false}
-              onChange={(event) => patch({ muteBaseAudio: event.target.checked })}
-            />
-            Mute base video audio
-          </label>
-        </div>
+        {isPlaceholder ? null : (
+          <div className="button-row checkbox-row">
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={sponsor.draft ?? false}
+                onChange={(event) => patch({ draft: event.target.checked })}
+              />
+              Draft (skip in preview and render)
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={sponsor.plain ?? false}
+                onChange={(event) => patch({ plain: event.target.checked })}
+              />
+              Plain footage (ignore photo cards)
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={sponsor.muteBaseAudio ?? false}
+                onChange={(event) => patch({ muteBaseAudio: event.target.checked })}
+              />
+              Mute base video audio
+            </label>
+          </div>
+        )}
 
-        <div className="subsection">
+        {isPlaceholder ? null : (
+          <div className="subsection">
           <div className="section-row">
             <span className="field-label">Photo cards</span>
             <button
@@ -256,9 +268,11 @@ export const StartSegmentTailSponsorEditor: React.FC<{
             </div>
           )}
         </div>
+        )}
 
-        <div className="subsection">
-          <CollapsibleField
+        {isPlaceholder ? null : (
+          <div className="subsection">
+            <CollapsibleField
             label="Voice / narration"
             hint="Leave empty to use the shared voice track."
             defaultCollapsed={true}
@@ -336,7 +350,8 @@ export const StartSegmentTailSponsorEditor: React.FC<{
               </FormField>
             </div>
           </CollapsibleField>
-        </div>
+          </div>
+        )}
       </div>
     </section>
   )
