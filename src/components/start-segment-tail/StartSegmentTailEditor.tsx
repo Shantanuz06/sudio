@@ -15,10 +15,12 @@ import {
   getMediaMaxFrames,
   getProjectRenderDimensions,
   type StartSegmentTailConfig,
+  type StartSegmentTailMediaInsert,
   type StartSegmentTailProject,
   type StartSegmentTailSponsor,
   type MediaAsset,
 } from '../../../shared/project'
+import { CollapsibleCard } from '../editor/CollapsibleCard'
 import { FormField } from '../editor/FormField'
 import { MediaLibrary } from '../editor/MediaLibrary'
 import { RenderPanel } from '../editor/RenderPanel'
@@ -27,13 +29,13 @@ import { TimeValueInput } from '../editor/TimeValueInput'
 import { VideoComposition } from '../../engine/VideoComposition'
 import { StartSegmentTailSponsorEditor } from './StartSegmentTailSponsorEditor'
 import { BasePreviewPanel } from './BasePreviewPanel'
+import { HeadTailMediaEditor } from './HeadTailMediaEditor'
 import { MediaPicker } from './MediaPicker'
 
 export const StartSegmentTailEditor: React.FC<{
   project: StartSegmentTailProject
   onChangeConfig: (config: StartSegmentTailConfig) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
-  onImportUrl?: (url: string) => Promise<MediaAsset>
   onAttachCommon?: (mediaId: string) => Promise<MediaAsset>
   uploading: boolean
   onUploadFiles: (files: File[]) => Promise<void>
@@ -46,7 +48,6 @@ export const StartSegmentTailEditor: React.FC<{
   project,
   onChangeConfig,
   onUploadFile,
-  onImportUrl,
   onAttachCommon,
   uploading,
   onUploadFiles,
@@ -57,7 +58,6 @@ export const StartSegmentTailEditor: React.FC<{
   onRender,
 }) => {
   const [previewSponsorId, setPreviewSponsorId] = useState<string | undefined>()
-  const [playheadFormat, setPlayheadFormat] = useState<'hh-mm-ss' | 'mm-ss'>('mm-ss')
   const [previewMode, setPreviewMode] = useState<'base' | 'composed'>('base')
   const [baseFrame, setBaseFrame] = useState(0)
   const basePlayerRef = useRef<PlayerRef>(null)
@@ -130,6 +130,20 @@ export const StartSegmentTailEditor: React.FC<{
   const patch = (value: Partial<StartSegmentTailConfig>) => {
     onChangeConfig({ ...config, ...value })
   }
+
+  const updateMediaInserts = (
+    scope: 'head' | 'tail',
+    inserts: StartSegmentTailMediaInsert[],
+  ) => {
+    patch(scope === 'head' ? { headMedia: inserts } : { tailMedia: inserts })
+  }
+
+  const sharedAssetCount = [
+    config.logoMediaId,
+    config.cardBackgroundMediaId,
+    config.backgroundMusic.mediaId,
+    config.voice.mediaId,
+  ].filter(Boolean).length
 
   const updateSponsor = (index: number, sponsor: StartSegmentTailSponsor) => {
     patch({
@@ -219,7 +233,6 @@ export const StartSegmentTailEditor: React.FC<{
               value={config.baseVideoMediaId}
               onChange={updateBaseVideo}
               onUploadFile={onUploadFile}
-              onImportUrl={onImportUrl}
               noneLabel="Choose the base video"
             />
             <FormField label="Card label" hint="Shown above the sponsor name on photo cards.">
@@ -295,114 +308,118 @@ export const StartSegmentTailEditor: React.FC<{
         </div>
       </section>
 
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h3 className="card-title">Shared assets</h3>
-            <p className="card-subtitle">
-              Logo, card background, music and the default voice track.
-            </p>
-          </div>
-        </div>
-        <div className="card-body">
-          <div className="field-grid">
-            <MediaPicker
-              project={project}
-              kind="image"
-              label="Logo"
-              value={config.logoMediaId}
-              onChange={(logoMediaId) => patch({ logoMediaId })}
-              onUploadFile={onUploadFile}
-              noneLabel="No logo"
-            />
-            <MediaPicker
-              project={project}
-              kind="video"
-              label="Card background"
-              value={config.cardBackgroundMediaId}
-              onChange={(cardBackgroundMediaId) => patch({ cardBackgroundMediaId })}
-              onUploadFile={onUploadFile}
-              onImportUrl={onImportUrl}
-              noneLabel="Theme gradient"
-            />
-            <MediaPicker
-              project={project}
-              kind="audio"
-              label="Background music"
-              value={config.backgroundMusic.mediaId}
-              onChange={(mediaId) =>
-                patch({ backgroundMusic: { ...config.backgroundMusic, mediaId } })
-              }
-              onUploadFile={onUploadFile}
-              noneLabel="No music"
-            />
-            <MediaPicker
-              project={project}
-              kind="audio"
-              label="Shared voice"
-              value={config.voice.mediaId}
-              onChange={(mediaId) => patch({ voice: { ...config.voice, mediaId } })}
-              onUploadFile={onUploadFile}
-              noneLabel="No shared voice"
-            />
-          </div>
+      <HeadTailMediaEditor
+        project={project}
+        config={config}
+        onChange={updateMediaInserts}
+        onUploadFile={onUploadFile}
+        capturePlayhead={() => capturePlayheadFrame()}
+        seekPlayhead={seekBasePlayhead}
+      />
 
-          <div className="field-grid">
-            <FormField label="Music volume">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={config.backgroundMusic.volume}
-                onChange={(event) =>
-                  patch({
-                    backgroundMusic: {
-                      ...config.backgroundMusic,
-                      volume: Number(event.target.value),
-                    },
-                  })
-                }
-              />
-            </FormField>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={config.backgroundMusic.loop ?? true}
-                onChange={(event) =>
-                  patch({
-                    backgroundMusic: {
-                      ...config.backgroundMusic,
-                      loop: event.target.checked,
-                    },
-                  })
-                }
-              />
-              Loop background music
-            </label>
-            <FormField label="Shared voice volume">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={config.voice.volume}
-                onChange={(event) =>
-                  patch({ voice: { ...config.voice, volume: Number(event.target.value) } })
-                }
-              />
-            </FormField>
-          </div>
+      <CollapsibleCard
+        title="Shared assets"
+        subtitle="Logo, card background, music and the default voice track."
+        collapsedSummary={`${sharedAssetCount} of 4 assets set`}
+        defaultCollapsed
+      >
+        <div className="field-grid">
+          <MediaPicker
+            project={project}
+            kind="image"
+            label="Logo"
+            value={config.logoMediaId}
+            onChange={(logoMediaId) => patch({ logoMediaId })}
+            onUploadFile={onUploadFile}
+            noneLabel="No logo"
+          />
+          <MediaPicker
+            project={project}
+            kind="video"
+            label="Card background"
+            value={config.cardBackgroundMediaId}
+            onChange={(cardBackgroundMediaId) => patch({ cardBackgroundMediaId })}
+            onUploadFile={onUploadFile}
+            noneLabel="Theme gradient"
+          />
+          <MediaPicker
+            project={project}
+            kind="audio"
+            label="Background music"
+            value={config.backgroundMusic.mediaId}
+            onChange={(mediaId) =>
+              patch({ backgroundMusic: { ...config.backgroundMusic, mediaId } })
+            }
+            onUploadFile={onUploadFile}
+            noneLabel="No music"
+          />
+          <MediaPicker
+            project={project}
+            kind="audio"
+            label="Shared voice"
+            value={config.voice.mediaId}
+            onChange={(mediaId) => patch({ voice: { ...config.voice, mediaId } })}
+            onUploadFile={onUploadFile}
+            noneLabel="No shared voice"
+          />
         </div>
-      </section>
+
+        <div className="field-grid">
+          <FormField label="Music volume">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={config.backgroundMusic.volume}
+              onChange={(event) =>
+                patch({
+                  backgroundMusic: {
+                    ...config.backgroundMusic,
+                    volume: Number(event.target.value),
+                  },
+                })
+              }
+            />
+          </FormField>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={config.backgroundMusic.loop ?? true}
+              onChange={(event) =>
+                patch({
+                  backgroundMusic: {
+                    ...config.backgroundMusic,
+                    loop: event.target.checked,
+                  },
+                })
+              }
+            />
+            Loop background music
+          </label>
+          <FormField label="Shared voice volume">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={config.voice.volume}
+              onChange={(event) =>
+                patch({ voice: { ...config.voice, volume: Number(event.target.value) } })
+              }
+            />
+          </FormField>
+        </div>
+      </CollapsibleCard>
 
       <MediaLibrary
         project={project}
         uploading={uploading}
         onUploadFiles={onUploadFiles}
-        onImportUrl={onImportUrl}
         onAttachCommon={onAttachCommon}
         error={mediaError ?? undefined}
+        collapsible
+        defaultCollapsed
       />
 
       <div className="section-heading">
@@ -510,8 +527,6 @@ export const StartSegmentTailEditor: React.FC<{
                 onFrameUpdate={setBaseFrame}
                 playerRef={basePlayerRef}
                 onSeek={seekBasePlayhead}
-                format={playheadFormat}
-                onFormatChange={setPlayheadFormat}
               />
             ) : null}
 
@@ -551,21 +566,7 @@ export const StartSegmentTailEditor: React.FC<{
                     style={{ width: '100%', height: '100%' }}
                   />
                 </div>
-                <TimeDisplay frame={outputFrame} fps={project.fps} format={playheadFormat} />
-                <div className="playhead-toggle">
-                  <button
-                    type="button"
-                    className="btn small ghost"
-                    onClick={() =>
-                      setPlayheadFormat((prev) =>
-                        prev === 'mm-ss' ? 'hh-mm-ss' : 'mm-ss'
-                      )
-                    }
-                    title={`Toggle format: ${playheadFormat === 'mm-ss' ? 'hh:mm:ss' : 'mm:ss'}`}
-                  >
-                    {playheadFormat === 'hh-mm-ss' ? 'hh:mm:ss' : 'mm:ss'}
-                  </button>
-                </div>
+                <TimeDisplay frame={outputFrame} fps={project.fps} />
                 <div className="preview-meta">
                   <span>
                     {outputDimensions.width} × {outputDimensions.height}

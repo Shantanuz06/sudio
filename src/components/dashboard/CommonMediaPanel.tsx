@@ -21,8 +21,6 @@ export const CommonMediaPanel: React.FC = () => {
   const [media, setMedia] = useState<MediaAsset[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [url, setUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -73,27 +71,6 @@ export const CommonMediaPanel: React.FC = () => {
     setUploading(false)
   }
 
-  const importUrl = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!url.trim()) {
-      setError('Enter a video link.')
-      return
-    }
-    setImporting(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const asset = await api.importCommonMediaFromUrl(url.trim())
-      setMedia((current) => [asset, ...current])
-      setUrl('')
-      setNotice('Imported video into common media.')
-    } catch (importError) {
-      setError(importError instanceof Error ? importError.message : 'Could not import video.')
-    } finally {
-      setImporting(false)
-    }
-  }
-
   const remove = async (asset: MediaAsset) => {
     if (!window.confirm(`Delete "${asset.fileName}" from common media?`)) {
       return
@@ -134,17 +111,6 @@ export const CommonMediaPanel: React.FC = () => {
           />
         </label>
       </div>
-
-      <form className="common-media-import" onSubmit={importUrl}>
-        <input
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          placeholder="Paste a video link to import"
-        />
-        <button type="submit" className="btn small ghost" disabled={importing}>
-          {importing ? 'Importing...' : 'Import video'}
-        </button>
-      </form>
 
       {error ? <p className="inline-error">{error}</p> : null}
       {notice ? <p className="inline-notice">{notice}</p> : null}

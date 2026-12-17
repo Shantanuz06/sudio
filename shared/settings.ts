@@ -26,6 +26,7 @@ export interface AppSettings {
   senderNumbers: SenderNumber[]
   defaultTemplateId?: Id
   defaultSenderId?: Id
+  defaultLogoMediaId?: Id
   countryCode: string
   sitePasswordHash?: string
   sitePasswordSalt?: string
@@ -37,6 +38,7 @@ export interface PublicAppSettings {
   senderNumbers: SenderNumber[]
   defaultTemplateId?: Id
   defaultSenderId?: Id
+  defaultLogoMediaId?: Id
   countryCode: string
   hasSitePassword: boolean
   hasMasterPassword: boolean
@@ -61,6 +63,7 @@ export interface AppSettingsInput {
   senderNumbers?: SenderNumberInput[]
   defaultTemplateId?: Id | null
   defaultSenderId?: Id | null
+  defaultLogoMediaId?: Id | null
   countryCode?: string
   sitePassword?: string | null
 }
@@ -134,6 +137,7 @@ export const toPublicAppSettings = (
   senderNumbers: settings.senderNumbers,
   defaultTemplateId: settings.defaultTemplateId,
   defaultSenderId: settings.defaultSenderId,
+  defaultLogoMediaId: settings.defaultLogoMediaId,
   countryCode: settings.countryCode,
   hasSitePassword: Boolean(settings.sitePasswordHash && settings.sitePasswordSalt),
   hasMasterPassword,

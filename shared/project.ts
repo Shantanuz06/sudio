@@ -162,6 +162,13 @@ export interface StartSegmentTailPhotoHold extends StartSegmentTailRange {
   cardName: string
 }
 
+export interface StartSegmentTailMediaInsert {
+  id: Id
+  mediaId?: Id
+  startFrame: number
+  durationInFrames: number
+}
+
 export interface StartSegmentTailAudioTrim {
   startFrame: number
   endFrame: number
@@ -194,6 +201,8 @@ export interface StartSegmentTailConfig {
   baseVideoMediaId?: Id
   head: StartSegmentTailRange
   tail: StartSegmentTailRange
+  headMedia: StartSegmentTailMediaInsert[]
+  tailMedia: StartSegmentTailMediaInsert[]
   logoMediaId?: Id
   cardBackgroundMediaId?: Id
   cardLabel: string

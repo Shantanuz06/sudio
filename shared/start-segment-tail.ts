@@ -7,6 +7,7 @@ import {
   isFiniteNumber,
   type StartSegmentTailAudio,
   type StartSegmentTailConfig,
+  type StartSegmentTailMediaInsert,
   type StartSegmentTailPhotoHold,
   type StartSegmentTailProject,
   type StartSegmentTailRange,
@@ -34,6 +35,8 @@ export function createStartSegmentTailConfig(fps = DEFAULT_FPS): StartSegmentTai
   return {
     head: { startFrame: 0, endFrame: 8 * fps },
     tail: { startFrame: 0, endFrame: 8 * fps },
+    headMedia: [],
+    tailMedia: [],
     cardLabel: 'Start · Segment · Tail',
     backgroundMusic: { volume: 0.12, loop: true },
     voice: { volume: 1 },
@@ -254,6 +257,55 @@ export function resolveStartSegmentTailVoice(
   }
 }
 
+export interface ResolvedStartSegmentTailMediaInsert {
+  id: Id
+  scope: 'head' | 'tail'
+  media: MediaAsset
+  startFrame: number
+  durationInFrames: number
+}
+
+export function getStartSegmentTailMediaInserts(
+  project: StartSegmentTailProject,
+  scope: 'head' | 'tail',
+): ResolvedStartSegmentTailMediaInsert[] {
+  const config = project.startSegmentTail
+  const range = scope === 'head' ? config.head : config.tail
+  const spanFrames = range.endFrame - range.startFrame
+  if (!isFiniteNumber(spanFrames) || spanFrames <= 0) {
+    return []
+  }
+  const inserts = (scope === 'head' ? config.headMedia : config.tailMedia) ?? []
+  const resolved: ResolvedStartSegmentTailMediaInsert[] = []
+  for (const insert of inserts) {
+    if (!insert || !isFiniteNumber(insert.startFrame) || !isFiniteNumber(insert.durationInFrames)) {
+      continue
+    }
+    const media = getMediaById(project, insert.mediaId)
+    if (!media || (media.kind !== 'image' && media.kind !== 'video')) {
+      continue
+    }
+    const startFrame = Math.max(0, Math.floor(insert.startFrame))
+    if (startFrame >= spanFrames) {
+      continue
+    }
+    const mediaFrames = media.kind === 'video' ? getMediaMaxFrames(media, project.fps) : undefined
+    const maxDuration = Math.min(spanFrames - startFrame, mediaFrames ?? Number.POSITIVE_INFINITY)
+    const durationInFrames = Math.min(Math.floor(insert.durationInFrames), maxDuration)
+    if (!isFiniteNumber(durationInFrames) || durationInFrames <= 0) {
+      continue
+    }
+    resolved.push({
+      id: insert.id,
+      scope,
+      media,
+      startFrame,
+      durationInFrames,
+    })
+  }
+  return resolved.sort((a, b) => a.startFrame - b.startFrame)
+}
+
 function rangeIssue(
   label: string,
   range: StartSegmentTailRange,
@@ -294,6 +346,104 @@ function refIssue(
   return null
 }
 
+function visualRefIssue(
+  project: StartSegmentTailProject,
+  mediaId: Id | undefined,
+  label: string,
+): string | null {
+  if (!mediaId) {
+    return `${label} needs an image or video.`
+  }
+  const media = getMediaById(project, mediaId)
+  if (!media) {
+    return `${label} is missing from the media library.`
+  }
+  if (media.kind !== 'image' && media.kind !== 'video') {
+    return `${label} must be an image or video.`
+  }
+  return null
+}
+
+function mediaInsertIssues(
+  project: StartSegmentTailProject,
+  inserts: StartSegmentTailMediaInsert[] | undefined,
+  label: string,
+  clipSpanFrames: number | undefined,
+): string[] {
+  const issues: string[] = []
+  const entries = Array.isArray(inserts) ? inserts : []
+  const ids = new Set<string>()
+  const timed: Array<{ start: number; end: number; label: string }> = []
+
+  entries.forEach((insert, index) => {
+    const itemLabel = `${label} item ${index + 1}`
+    if (!insert || typeof insert !== 'object') {
+      issues.push(`${itemLabel} is invalid.`)
+      return
+    }
+    if (!insert.id) {
+      issues.push(`${itemLabel} is missing an id.`)
+    } else if (ids.has(insert.id)) {
+      issues.push(`${itemLabel} has a duplicate id.`)
+    } else {
+      ids.add(insert.id)
+    }
+
+    const mediaIssue = visualRefIssue(project, insert.mediaId, itemLabel)
+    if (mediaIssue) {
+      issues.push(mediaIssue)
+    }
+
+    if (!isFiniteNumber(insert.startFrame) || !Number.isInteger(insert.startFrame)) {
+      issues.push(`${itemLabel} start must be a whole frame.`)
+    } else if (insert.startFrame < 0) {
+      issues.push(`${itemLabel} cannot start before 0.`)
+    }
+    if (
+      !isFiniteNumber(insert.durationInFrames) ||
+      !Number.isInteger(insert.durationInFrames)
+    ) {
+      issues.push(`${itemLabel} duration must be a whole number of frames.`)
+    } else if (insert.durationInFrames <= 0) {
+      issues.push(`${itemLabel} duration must be greater than zero.`)
+    }
+
+    if (
+      isFiniteNumber(insert.startFrame) &&
+      isFiniteNumber(insert.durationInFrames) &&
+      insert.startFrame >= 0 &&
+      insert.durationInFrames > 0
+    ) {
+      const endFrame = insert.startFrame + insert.durationInFrames
+      if (clipSpanFrames !== undefined && endFrame > clipSpanFrames) {
+        issues.push(
+          `${itemLabel} must finish inside the ${label.toLowerCase()} clip (${(clipSpanFrames / project.fps).toFixed(2)}s available).`,
+        )
+      }
+      const media = insert.mediaId ? getMediaById(project, insert.mediaId) : undefined
+      if (media?.kind === 'video') {
+        const mediaFrames = getMediaMaxFrames(media, project.fps)
+        if (mediaFrames !== undefined && insert.durationInFrames > mediaFrames) {
+          issues.push(
+            `${itemLabel} is longer than the selected video (${(mediaFrames / project.fps).toFixed(2)}s available).`,
+          )
+        }
+      }
+      timed.push({ start: insert.startFrame, end: endFrame, label: itemLabel })
+    }
+  })
+
+  timed.sort((a, b) => a.start - b.start || a.end - b.end)
+  for (let index = 1; index < timed.length; index += 1) {
+    const previous = timed[index - 1]
+    const current = timed[index]
+    if (current.start < previous.end) {
+      issues.push(`${current.label} overlaps ${previous.label}.`)
+    }
+  }
+  return issues
+}
+
 export function getStartSegmentTailIssues(
   project: StartSegmentTailProject,
   options: { forRender?: boolean } = {},
@@ -320,6 +470,25 @@ export function getStartSegmentTailIssues(
   const tailIssue = rangeIssue('The shared tail', startSegmentTail.tail, maxFrames, project.fps)
   if (tailIssue) {
     issues.push({ severity: 'fatal', message: tailIssue })
+  }
+
+  const headSpan = startSegmentTail.head.endFrame - startSegmentTail.head.startFrame
+  const tailSpan = startSegmentTail.tail.endFrame - startSegmentTail.tail.startFrame
+  for (const message of mediaInsertIssues(
+    project,
+    startSegmentTail.headMedia,
+    'Head media',
+    !headIssue && headSpan > 0 ? headSpan : undefined,
+  )) {
+    issues.push({ severity: 'fatal', message })
+  }
+  for (const message of mediaInsertIssues(
+    project,
+    startSegmentTail.tailMedia,
+    'Tail media',
+    !tailIssue && tailSpan > 0 ? tailSpan : undefined,
+  )) {
+    issues.push({ severity: 'fatal', message })
   }
 
   const logoIssue = refIssue(project, startSegmentTail.logoMediaId, 'image', 'The logo')

@@ -72,13 +72,6 @@ export const api = {
     return request('/api/common-media', { method: 'POST', body: formData })
   },
 
-  importCommonMediaFromUrl: (url: string): Promise<MediaAsset> =>
-    request('/api/common-media/import', {
-      method: 'POST',
-      headers: jsonHeaders,
-      body: JSON.stringify({ url }),
-    }),
-
   deleteCommonMedia: (mediaId: string): Promise<{ ok: boolean }> =>
     request(`/api/common-media/${encodeURIComponent(mediaId)}`, { method: 'DELETE' }),
 
@@ -122,16 +115,6 @@ export const api = {
       body: formData,
     })
   },
-
-  importMediaFromUrl: (
-    projectId: string,
-    url: string,
-  ): Promise<{ asset: MediaAsset; project: Project }> =>
-    request(`/api/projects/${encodeURIComponent(projectId)}/media/import`, {
-      method: 'POST',
-      headers: jsonHeaders,
-      body: JSON.stringify({ url }),
-    }),
 
   startRender: (projectId: string, mode: RenderMode): Promise<RenderJob> =>
     request(`/api/projects/${encodeURIComponent(projectId)}/render`, {

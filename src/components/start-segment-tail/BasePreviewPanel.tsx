@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type React from 'react'
 import { Player } from '@remotion/player'
 import type { PlayerRef } from '@remotion/player'
@@ -18,16 +18,12 @@ export const BasePreviewPanel: React.FC<{
   onFrameUpdate: (frame: number) => void
   playerRef: React.RefObject<PlayerRef | null>
   onSeek: (frame: number) => void
-  format: 'hh-mm-ss' | 'mm-ss'
-  onFormatChange: (format: 'hh-mm-ss' | 'mm-ss') => void
 }> = ({
   project,
   playheadFrame,
   onFrameUpdate,
   playerRef,
   onSeek,
-  format,
-  onFormatChange,
 }) => {
   const base = getMediaById(project, project.startSegmentTail.baseVideoMediaId)
   const baseMax = getMediaMaxFrames(base, project.fps)
@@ -73,17 +69,7 @@ export const BasePreviewPanel: React.FC<{
           style={{ width: '100%', height: '100%' }}
         />
       </div>
-      <TimeDisplay frame={playheadFrame} fps={project.fps} format={format} />
-      <div className="playhead-toggle">
-        <button
-          type="button"
-          className="btn small ghost"
-          onClick={() => onFormatChange(format === 'mm-ss' ? 'hh-mm-ss' : 'mm-ss')}
-          title={`Toggle format: ${format === 'mm-ss' ? 'hh:mm:ss' : 'mm:ss'}`}
-        >
-          {format === 'hh-mm-ss' ? 'hh:mm:ss' : 'mm:ss'}
-        </button>
-      </div>
+      <TimeDisplay frame={playheadFrame} fps={project.fps} />
       <BaseTimeline
         project={project}
         frame={playheadFrame}

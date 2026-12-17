@@ -10,7 +10,7 @@ import {
   type SenderNumber,
 } from '../../shared/settings'
 import { hasMasterPassword, hashSitePassword } from '../auth'
-import { getAppSettings, saveAppSettings } from '../store'
+import { getAppSettings, getCommonMedia, saveAppSettings } from '../store'
 
 const router = Router()
 
@@ -138,6 +138,23 @@ router.put('/', (req, res) => {
         ? base.defaultSenderId
         : senderNumbers[0]?.id
 
+  let defaultLogoMediaId = base.defaultLogoMediaId
+  if (input.defaultLogoMediaId !== undefined) {
+    if (input.defaultLogoMediaId === null || input.defaultLogoMediaId === '') {
+      defaultLogoMediaId = undefined
+    } else if (typeof input.defaultLogoMediaId === 'string') {
+      const logo = getCommonMedia(input.defaultLogoMediaId)
+      if (!logo || logo.kind !== 'image') {
+        res.status(400).json({ error: 'Choose an image from common media as the default logo.' })
+        return
+      }
+      defaultLogoMediaId = logo.id
+    } else {
+      res.status(400).json({ error: 'The default logo is invalid.' })
+      return
+    }
+  }
+
   let sitePasswordHash = base.sitePasswordHash
   let sitePasswordSalt = base.sitePasswordSalt
   if (input.sitePassword === null) {
@@ -154,6 +171,7 @@ router.put('/', (req, res) => {
     senderNumbers,
     defaultTemplateId,
     defaultSenderId,
+    defaultLogoMediaId,
     countryCode,
     sitePasswordHash,
     sitePasswordSalt,

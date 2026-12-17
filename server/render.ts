@@ -223,6 +223,9 @@ function canUseFfmpegStartSegmentTail(
     return false
   }
   const config = project.startSegmentTail
+  if ((config.headMedia?.length ?? 0) > 0 || (config.tailMedia?.length ?? 0) > 0) {
+    return false
+  }
   if (getMediaById(project, config.logoMediaId)) {
     return false
   }

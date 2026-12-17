@@ -1,6 +1,9 @@
 ﻿import type React from 'react'
 import { formatClock } from '../../../shared/media'
-import { formatTimeInput } from '../../../shared/start-segment-tail'
+import {
+  formatTimeInput,
+  getStartSegmentTailMediaInserts,
+} from '../../../shared/start-segment-tail'
 import { getMediaMaxFrames, getMediaById, type StartSegmentTailProject } from '../../../shared/project'
 
 interface BaseTimelineProps {
@@ -25,6 +28,16 @@ export const BaseTimeline: React.FC<BaseTimelineProps> = ({
   const tailEnd = project.startSegmentTail.tail.endFrame
 
   const sponsors = project.startSegmentTail.sponsors.filter((sponsor) => !sponsor.draft)
+  const mediaInserts = [
+    ...getStartSegmentTailMediaInserts(project, 'head').map((insert) => ({
+      ...insert,
+      timelineStart: headStart + insert.startFrame,
+    })),
+    ...getStartSegmentTailMediaInserts(project, 'tail').map((insert) => ({
+      ...insert,
+      timelineStart: tailStart + insert.startFrame,
+    })),
+  ]
 
   const segments: Array<{
     id: string
@@ -97,6 +110,17 @@ export const BaseTimeline: React.FC<BaseTimelineProps> = ({
             />
           )
         })}
+        {mediaInserts.map((insert) => (
+          <div
+            key={`${insert.scope}-${insert.id}`}
+            className={`base-insert-marker base-insert-marker-${insert.scope}`}
+            style={{
+              left: `${(insert.timelineStart / Math.max(1, durationInFrames)) * 100}%`,
+              width: `${Math.max(0.5, (insert.durationInFrames / Math.max(1, durationInFrames)) * 100)}%`,
+            }}
+            title={`${insert.scope === 'head' ? 'Head' : 'Tail'} media: ${insert.media.fileName} (${formatTimeInput(insert.startFrame, fps)} for ${formatTimeInput(insert.durationInFrames, fps)}s)`}
+          />
+        ))}
         <div
           className="base-playhead"
           style={{ left: `${(frame / Math.max(1, durationInFrames)) * 100}%` }}

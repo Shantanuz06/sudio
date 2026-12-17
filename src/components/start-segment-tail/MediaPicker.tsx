@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type React from 'react'
 import type { MediaAsset, MediaKind, Project } from '../../../shared/project'
 import { FormField } from '../editor/FormField'
-import { MediaUrlImport } from '../editor/MediaUrlImport'
 
 const acceptFor = (kind: MediaKind): string => {
   if (kind === 'video') {
@@ -16,12 +15,11 @@ const acceptFor = (kind: MediaKind): string => {
 
 export const MediaPicker: React.FC<{
   project: Project
-  kind: MediaKind
+  kind: MediaKind | MediaKind[]
   label: string
   value?: string
   onChange: (mediaId: string | undefined, asset?: MediaAsset) => void
   onUploadFile: (file: File) => Promise<MediaAsset>
-  onImportUrl?: (url: string) => Promise<MediaAsset>
   allowNone?: boolean
   noneLabel?: string
   hint?: string
@@ -33,7 +31,6 @@ export const MediaPicker: React.FC<{
   value,
   onChange,
   onUploadFile,
-  onImportUrl,
   allowNone = true,
   noneLabel = 'None',
   hint,
@@ -41,15 +38,18 @@ export const MediaPicker: React.FC<{
 }) => {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const options = project.media.filter((media) => media.kind === kind)
+  const kinds = Array.isArray(kind) ? kind : [kind]
+  const options = project.media.filter((media) => kinds.includes(media.kind))
+  const accept = kinds.map(acceptFor).join(',')
+  const kindLabel = kinds.length === 1 ? kinds[0] : 'image/video'
 
   const upload = async (file: File) => {
     setBusy(true)
     setError(null)
     try {
       const asset = await onUploadFile(file)
-      if (asset.kind !== kind) {
-        setError(`Choose a ${kind} file.`)
+      if (!kinds.includes(asset.kind)) {
+        setError(`Choose a ${kindLabel} file.`)
         return
       }
       onChange(asset.id, asset)
@@ -84,10 +84,10 @@ export const MediaPicker: React.FC<{
         </select>
       </FormField>
       <label className="btn small ghost file-btn asset-upload">
-        {busy ? 'Uploading...' : uploadLabel ?? `Upload ${kind}`}
+        {busy ? 'Uploading...' : uploadLabel ?? `Upload ${kindLabel}`}
         <input
           type="file"
-          accept={acceptFor(kind)}
+          accept={accept}
           hidden
           disabled={busy}
           onChange={(event) => {
@@ -99,21 +99,6 @@ export const MediaPicker: React.FC<{
           }}
         />
       </label>
-      {kind === 'video' && onImportUrl ? (
-        <MediaUrlImport
-          compact
-          buttonLabel="Import video"
-          onImport={onImportUrl}
-          onImported={(asset) => {
-            if (asset.kind !== 'video') {
-              setError('Choose a video link.')
-              return
-            }
-            setError(null)
-            onChange(asset.id, asset)
-          }}
-        />
-      ) : null}
       {error ? <p className="inline-error asset-error">{error}</p> : null}
     </div>
   )

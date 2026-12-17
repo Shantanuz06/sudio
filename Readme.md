@@ -69,8 +69,7 @@ uploaded media and rendered output without extra configuration.
 ### Event videos
 
 1. Create a project on the dashboard and pick an event format.
-2. Upload opening, closing, sponsor and audio media in the editor's media library, or import a
-   video from a YouTube/Shorts or direct video URL.
+2. Upload opening, closing, sponsor and audio media in the editor's media library.
 3. Edit the common opening, the sponsor template and the common closing. Sponsor segments
    can each use their own media, trim range, message and overlays.
 4. Preview the combined video or switch the preview to an individual sponsor.
@@ -80,16 +79,20 @@ uploaded media and rendered output without extra configuration.
 ### Start · Segment · Tail
 
 1. Create a **Start · Segment · Tail** project and upload the base video, logo, card
-   background, music, photos and optional voice.
+   background, music, photos and optional voice. A common-media image can be set as the
+   default logo in Settings and is copied into newly created Start · Segment · Tail projects.
 2. Choose the base video and set the shared start and tail using seconds or `m:ss`.
-3. Add sponsors. Each active sponsor gets a base-video range and can add photo cards.
-4. Photo cards can use a photo plus a name, or a name-only card. Set card ranges inside the
+3. Use **Head & tail media** to add full-screen images or videos inside the shared start or
+   tail. Each item has a start and duration relative to that clip, plays muted, and must fit
+   without overlapping another item.
+4. Add sponsors. Each active sponsor gets a base-video range and can add photo cards.
+5. Photo cards can use a photo plus a name, or a name-only card. Set card ranges inside the
    sponsor's video range.
-5. Use **Draft** to skip a sponsor, **Plain footage** to ignore its cards, and **Mute base
+6. Use **Draft** to skip a sponsor, **Plain footage** to ignore its cards, and **Mute base
    video audio** to keep only music and voice.
-6. Preview one active sponsor, then render. Start · Segment · Tail always renders individual
+7. Preview one active sponsor, then render. Start · Segment · Tail always renders individual
    sponsor videos; there is no combined output.
-7. Download the MP4s. Output files are numbered in sponsor order: `1.mp4`, `2.mp4`, and so
+8. Download the MP4s. Output files are numbered in sponsor order: `1.mp4`, `2.mp4`, and so
    on. Sponsor names are optional labels used in the Publisher.
 
 ### Publishing
@@ -195,7 +198,6 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git; 
 | `PUT` | `/api/settings` | Save global settings, templates, sender numbers and site password |
 | `GET` | `/api/common-media` | List common media |
 | `POST` | `/api/common-media` | Upload common media as multipart field `file` |
-| `POST` | `/api/common-media/import` | Import common media from a URL (`{ url }`) |
 | `DELETE` | `/api/common-media/:id` | Delete a common media item and its file |
 | `POST` | `/api/common-media/:id/attach` | Copy common media into a project (`{ projectId }`) |
 | `GET` | `/api/projects` | List projects |
@@ -204,7 +206,6 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is ignored by git; 
 | `PUT` | `/api/projects/:id` | Save a project (`{ project }` or the project itself) |
 | `DELETE` | `/api/projects/:id` | Delete a project and its files |
 | `POST` | `/api/projects/:id/media` | Upload media as multipart field `file` |
-| `POST` | `/api/projects/:id/media/import` | Import a video from a URL (`{ url }`) |
 | `POST` | `/api/projects/:id/render` | Start a render (`{ mode: "combined" \| "individual" }`); Start · Segment · Tail accepts `individual` only |
 | `GET` | `/api/projects/:id/renders` | List render jobs for a project |
 | `GET` | `/api/projects/:id/publishes` | List publish records for a project |
@@ -234,11 +235,6 @@ Publish job statuses: `queued`, `running`, `completed`, `failed`, `cancelled`; i
 Uploads accept MP4, MOV, WebM, MP3, WAV, M4A, PNG, JPEG, WebP and GIF files. Media
 metadata (duration, dimensions and audio-track presence) is read on the server with
 `mediabunny`.
-
-Video URLs are imported with the bundled `yt-dlp` binary (`youtube-dl-exec`). YouTube,
-Shorts and direct video links are supported, with a 1 GB download cap. The server prefers
-H.264 MP4, merges audio and video into one file, and removes temporary download files.
-Private, age-restricted or region-blocked videos may fail without authentication.
 
 ## Project structure
 

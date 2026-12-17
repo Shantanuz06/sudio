@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
 import { api } from '../../app/api'
+import type { MediaAsset } from '../../../shared/project'
 import type {
   AppSettingsInput,
   PublicAppSettings,
@@ -35,6 +36,7 @@ export const SettingsPanel: React.FC = () => {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [sitePassword, setSitePassword] = useState('')
+  const [commonImages, setCommonImages] = useState<MediaAsset[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -50,6 +52,25 @@ export const SettingsPanel: React.FC = () => {
         if (!cancelled) {
           setError(loadError instanceof Error ? loadError.message : 'Could not load settings.')
           setLoading(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .listCommonMedia()
+      .then((loaded) => {
+        if (!cancelled) {
+          setCommonImages(loaded.filter((media) => media.kind === 'image'))
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCommonImages([])
         }
       })
     return () => {
@@ -108,6 +129,7 @@ export const SettingsPanel: React.FC = () => {
       })),
       defaultTemplateId: settings.defaultTemplateId ?? null,
       defaultSenderId: settings.defaultSenderId ?? null,
+      defaultLogoMediaId: settings.defaultLogoMediaId ?? null,
       countryCode: settings.countryCode,
       ...(sitePassword.trim() ? { sitePassword: sitePassword.trim() } : {}),
       ...overrides,
@@ -302,6 +324,41 @@ export const SettingsPanel: React.FC = () => {
             ))
           )}
         </div>
+      </section>
+
+      <section className="panel settings-panel">
+        <div className="panel-heading">
+          <div>
+            <h1>Start · Segment · Tail defaults</h1>
+            <p>Applied only when creating new Start · Segment · Tail projects.</p>
+          </div>
+        </div>
+
+        <label className="field">
+          <span className="field-label">Default logo</span>
+          <select
+            value={settings.defaultLogoMediaId ?? ''}
+            onChange={(event) =>
+              update({ defaultLogoMediaId: event.target.value || undefined })
+            }
+          >
+            <option value="">No default logo</option>
+            {settings.defaultLogoMediaId &&
+            !commonImages.some((image) => image.id === settings.defaultLogoMediaId) ? (
+              <option value={settings.defaultLogoMediaId}>
+                Unavailable image
+              </option>
+            ) : null}
+            {commonImages.map((image) => (
+              <option key={image.id} value={image.id}>
+                {image.fileName}
+              </option>
+            ))}
+          </select>
+          <span className="field-hint">
+            Choose an image from Common media. It is copied into each newly created project.
+          </span>
+        </label>
       </section>
 
       <section className="panel settings-panel">

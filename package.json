@@ -28,8 +28,7 @@
     "read-excel-file": "^9.3.20",
     "remotion": "4.0.547",
     "tsx": "^4.23.15",
-    "write-excel-file": "^4.1.1",
-    "youtube-dl-exec": "^3.1.20"
+    "write-excel-file": "^4.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -54,7 +53,6 @@
     "file:../../.api/apis/doubletick": true,
     "esbuild@0.28.1": true,
     "esbuild@0.27.7": true,
-    "fsevents@2.3.3": true,
-    "youtube-dl-exec@3.1.20": true
+    "fsevents@2.3.3": true
   }
 }

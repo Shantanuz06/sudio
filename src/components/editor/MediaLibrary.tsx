@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type React from 'react'
 import type { MediaAsset, Project } from '../../../shared/project'
 import { api } from '../../app/api'
-import { MediaUrlImport } from './MediaUrlImport'
+import { CollapsibleCard } from './CollapsibleCard'
 
 const formatBytes = (bytes: number): string => {
   if (bytes < 1024 * 1024) {
@@ -29,10 +29,19 @@ export const MediaLibrary: React.FC<{
   project: Project
   uploading: boolean
   onUploadFiles: (files: File[]) => Promise<void>
-  onImportUrl?: (url: string) => Promise<MediaAsset>
   onAttachCommon?: (mediaId: string) => Promise<MediaAsset>
   error?: string
-}> = ({ project, uploading, onUploadFiles, onImportUrl, onAttachCommon, error }) => {
+  collapsible?: boolean
+  defaultCollapsed?: boolean
+}> = ({
+  project,
+  uploading,
+  onUploadFiles,
+  onAttachCommon,
+  error,
+  collapsible = false,
+  defaultCollapsed = false,
+}) => {
   const [commonMedia, setCommonMedia] = useState<MediaAsset[]>([])
   const [selectedCommonId, setSelectedCommonId] = useState('')
   const [attaching, setAttaching] = useState(false)
@@ -73,6 +82,81 @@ export const MediaLibrary: React.FC<{
     }
   }
 
+  const uploadButton = (
+    <label className={`btn small${uploading ? ' disabled' : ''}`}>
+      {uploading ? 'Uploading...' : 'Upload files'}
+      <input
+        type="file"
+        accept="video/*,audio/*,image/*"
+        multiple
+        hidden
+        disabled={uploading}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          event.currentTarget.value = ''
+          if (files.length > 0) {
+            void onUploadFiles(files)
+          }
+        }}
+      />
+    </label>
+  )
+
+  const body = (
+    <>
+      {onAttachCommon && commonMedia.length > 0 ? (
+        <div className="common-attach">
+          <select
+            value={selectedCommonId}
+            onChange={(event) => setSelectedCommonId(event.target.value)}
+          >
+            <option value="">Add from common media…</option>
+            {commonMedia.map((media) => (
+              <option key={media.id} value={media.id}>
+                {media.kind} · {media.fileName}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => void attachCommon()}
+            disabled={!selectedCommonId || attaching}
+          >
+            {attaching ? 'Adding...' : 'Add to project'}
+          </button>
+        </div>
+      ) : null}
+      {commonError ? <p className="inline-error">{commonError}</p> : null}
+      {error ? <p className="inline-error">{error}</p> : null}
+      {project.media.length === 0 ? (
+        <p className="empty">
+          No media yet. Upload the opening, sponsor footage, closing, logos and audio.
+        </p>
+      ) : (
+        <ul className="media-list">
+          {project.media.map((media) => (
+            <MediaRow key={media.id} media={media} />
+          ))}
+        </ul>
+      )}
+    </>
+  )
+
+  if (collapsible) {
+    return (
+      <CollapsibleCard
+        title="Media library"
+        subtitle="Videos, audio, images and logos for this project."
+        collapsedSummary={`${project.media.length} media file${project.media.length === 1 ? '' : 's'}`}
+        defaultCollapsed={defaultCollapsed}
+        headerActions={uploadButton}
+      >
+        {body}
+      </CollapsibleCard>
+    )
+  }
+
   return (
     <section className="card">
       <div className="card-header">
@@ -80,61 +164,9 @@ export const MediaLibrary: React.FC<{
           <h3 className="card-title">Media library</h3>
           <p className="card-subtitle">Videos, audio, images and logos for this project.</p>
         </div>
-        <label className={`btn small${uploading ? ' disabled' : ''}`}>
-          {uploading ? 'Uploading...' : 'Upload files'}
-          <input
-            type="file"
-            accept="video/*,audio/*,image/*"
-            multiple
-            hidden
-            disabled={uploading}
-            onChange={(event) => {
-              const files = Array.from(event.currentTarget.files ?? [])
-              event.currentTarget.value = ''
-              if (files.length > 0) {
-                void onUploadFiles(files)
-              }
-            }}
-          />
-        </label>
+        {uploadButton}
       </div>
-      <div className="card-body">
-        {onImportUrl ? <MediaUrlImport onImport={onImportUrl} /> : null}
-        {onAttachCommon && commonMedia.length > 0 ? (
-          <div className="common-attach">
-            <select
-              value={selectedCommonId}
-              onChange={(event) => setSelectedCommonId(event.target.value)}
-            >
-              <option value="">Add from common media…</option>
-              {commonMedia.map((media) => (
-                <option key={media.id} value={media.id}>
-                  {media.kind} · {media.fileName}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="btn small ghost"
-              onClick={() => void attachCommon()}
-              disabled={!selectedCommonId || attaching}
-            >
-              {attaching ? 'Adding...' : 'Add to project'}
-            </button>
-          </div>
-        ) : null}
-        {commonError ? <p className="inline-error">{commonError}</p> : null}
-        {error ? <p className="inline-error">{error}</p> : null}
-        {project.media.length === 0 ? (
-          <p className="empty">No media yet. Upload the opening, sponsor footage, closing, logos and audio.</p>
-        ) : (
-          <ul className="media-list">
-            {project.media.map((media) => (
-              <MediaRow key={media.id} media={media} />
-            ))}
-          </ul>
-        )}
-      </div>
+      <div className="card-body">{body}</div>
     </section>
   )
 }

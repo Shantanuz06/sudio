@@ -90,21 +90,28 @@ function migrateProject(raw: unknown): { project: Project; changed: boolean } {
     schemaVersion: PROJECT_SCHEMA_VERSION,
   } as Record<string, unknown>
   let legacyCardLabel = false
+  let missingMediaInserts = false
   if (kind === 'start-segment-tail') {
     const config =
       (value.startSegmentTail as StartSegmentTailConfig | undefined) ??
       legacyConfig ??
       createStartSegmentTailConfig()
     legacyCardLabel = config.cardLabel === 'Deepdaan'
+    const headMedia = Array.isArray(config.headMedia) ? config.headMedia : []
+    const tailMedia = Array.isArray(config.tailMedia) ? config.tailMedia : []
+    missingMediaInserts = !Array.isArray(config.headMedia) || !Array.isArray(config.tailMedia)
     project.startSegmentTail = {
       ...config,
+      headMedia,
+      tailMedia,
       cardLabel: legacyCardLabel ? 'Start · Segment · Tail' : config.cardLabel,
     }
     delete project.deepdaan
   }
   return {
     project: project as unknown as Project,
-    changed: legacyKind || legacyFormat || legacyKey || legacyCardLabel,
+    changed:
+      legacyKind || legacyFormat || legacyKey || legacyCardLabel || missingMediaInserts,
   }
 }
 
@@ -128,6 +135,7 @@ function migrateAppSettings(raw: AppSettings | undefined): AppSettings {
       raw.defaultSenderId && senderIds.has(raw.defaultSenderId)
         ? raw.defaultSenderId
         : senderNumbers[0]?.id,
+    defaultLogoMediaId: raw.defaultLogoMediaId,
     countryCode: raw.countryCode?.replace(/[^\d]/g, '') || base.countryCode,
     sitePasswordHash: raw.sitePasswordHash,
     sitePasswordSalt: raw.sitePasswordSalt,
@@ -395,6 +403,19 @@ export function listCommonMedia(): MediaAsset[] {
 
 export function getCommonMedia(id: string): MediaAsset | undefined {
   return readDatabase().commonMedia[id]
+}
+
+export function clearDefaultLogoMedia(mediaId: string): void {
+  const database = readDatabase()
+  if (database.appSettings.defaultLogoMediaId !== mediaId) {
+    return
+  }
+  database.appSettings = {
+    ...database.appSettings,
+    defaultLogoMediaId: undefined,
+    updatedAt: nowIso(),
+  }
+  writeDatabase(database)
 }
 
 export function saveCommonMedia(asset: MediaAsset): MediaAsset {

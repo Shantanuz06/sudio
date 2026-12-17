@@ -10,13 +10,18 @@ import { RENDER_DIR, UPLOAD_DIR } from '../paths'
 import { RenderBusyError, startRenderJob } from '../render'
 import {
   deleteProject,
+  getAppSettings,
+  getCommonMedia,
   getProject,
   listJobsByProject,
   listProjects,
   saveProject,
 } from '../store'
-import { importMediaFromUrl } from '../remote-media'
-import { createMediaAsset, mediaUpload } from '../upload'
+import {
+  attachCommonMediaToProject,
+  createMediaAsset,
+  mediaUpload,
+} from '../upload'
 
 const router = Router()
 
@@ -39,7 +44,33 @@ router.post('/', (req, res) => {
     return
   }
 
-  const project = saveProject(createProjectFromFormat(name, formatId))
+  const created = createProjectFromFormat(name, formatId)
+  let projectToSave: Project = created
+  if (created.kind === 'start-segment-tail') {
+    const defaultLogoId = getAppSettings().defaultLogoMediaId
+    const commonLogo = defaultLogoId ? getCommonMedia(defaultLogoId) : undefined
+    if (commonLogo?.kind === 'image') {
+      try {
+        const attached = attachCommonMediaToProject(created, commonLogo)
+        if (attached.project.kind === 'start-segment-tail') {
+          projectToSave = {
+            ...attached.project,
+            startSegmentTail: {
+              ...attached.project.startSegmentTail,
+              logoMediaId: attached.asset.id,
+            },
+          }
+        }
+      } catch (error) {
+        console.warn(
+          `Could not copy the default logo into the new project: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+      }
+    }
+  }
+  const project = saveProject(projectToSave)
   res.status(201).json(project)
 })
 
@@ -105,37 +136,6 @@ router.post('/:id/media', mediaUpload.single('file'), async (req, res, next) => 
       fs.rmSync(req.file.path, { force: true })
     }
     next(error)
-  }
-})
-
-router.post('/:id/media/import', async (req, res) => {
-  const projectId = param(req.params.id)
-  const project = getProject(projectId)
-  if (!project) {
-    res.status(404).json({ error: 'Project not found.' })
-    return
-  }
-
-  const body = req.body as { url?: unknown } | null
-  const url = body && typeof body.url === 'string' ? body.url.trim() : ''
-  if (!url) {
-    res.status(400).json({ error: 'Enter a video link.' })
-    return
-  }
-
-  req.setTimeout(0)
-  res.setTimeout(0)
-  try {
-    const asset = await importMediaFromUrl(projectId, url)
-    const saved = saveProject({
-      ...project,
-      media: [...project.media, asset],
-    })
-    res.status(201).json({ asset, project: saved })
-  } catch (error) {
-    res.status(400).json({
-      error: error instanceof Error ? error.message : 'Could not import that video link.',
-    })
   }
 })
 

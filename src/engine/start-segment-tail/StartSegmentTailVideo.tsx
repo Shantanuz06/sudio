@@ -5,12 +5,14 @@ import {
   Img,
   Loop,
   OffthreadVideo,
+  Sequence,
   Series,
   useVideoConfig,
 } from 'remotion'
 import {
   buildStartSegmentTailTimeline,
   getSelectedStartSegmentTailSponsor,
+  getStartSegmentTailMediaInserts,
   resolveStartSegmentTailVoice,
 } from '../../../shared/start-segment-tail'
 import {
@@ -18,6 +20,7 @@ import {
   type StartSegmentTailProject,
   type Id,
 } from '../../../shared/project'
+import { StartSegmentTailMediaReplacement } from './StartSegmentTailMediaReplacement'
 import { StartSegmentTailPhotoCard } from './StartSegmentTailPhotoCard'
 
 export const StartSegmentTailVideo: React.FC<{
@@ -64,6 +67,19 @@ export const StartSegmentTailVideo: React.FC<{
   }
 
   const timeline = buildStartSegmentTailTimeline(project, sponsor.id)
+  const headTimeline = timeline.find((item) => item.kind === 'head')
+  const tailTimeline = timeline.find((item) => item.kind === 'tail')
+  const mediaInserts = [
+    ...getStartSegmentTailMediaInserts(project, 'head').map((insert) => ({
+      ...insert,
+      timelineStart: (headTimeline?.startFrame ?? 0) + insert.startFrame,
+    })),
+    ...getStartSegmentTailMediaInserts(project, 'tail').flatMap((insert) =>
+      tailTimeline
+        ? [{ ...insert, timelineStart: tailTimeline.startFrame + insert.startFrame }]
+        : [],
+    ),
+  ]
   const voiceTrim = voice?.trim
   const voiceStart = voiceTrim?.startFrame ?? 0
   const voiceDuration =
@@ -102,6 +118,16 @@ export const StartSegmentTailVideo: React.FC<{
           </Series.Sequence>
         ))}
       </Series>
+
+      {mediaInserts.map((insert) => (
+        <Sequence
+          key={`${insert.scope}-${insert.id}`}
+          from={Math.max(0, insert.timelineStart)}
+          durationInFrames={Math.max(1, insert.durationInFrames)}
+        >
+          <StartSegmentTailMediaReplacement media={insert.media} />
+        </Sequence>
+      ))}
 
       {logo ? (
         <Img
